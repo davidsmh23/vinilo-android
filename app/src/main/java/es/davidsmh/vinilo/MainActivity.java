@@ -68,6 +68,10 @@ import java.util.concurrent.TimeUnit;
  */
 public class MainActivity extends Activity {
     static final String EXTRA_PENDING_URL = "pending_url";
+    static final String EXTRA_OPEN_PLAYER = "open_player";   // desde un widget: abrir la pantalla de reproducción
+    private static final int REQ_FILE = 41;
+    private android.webkit.ValueCallback<Uri[]> fileCallback;
+    private boolean openPlayerPending;
     private static final String HOME_URL = Api.BASE + "/";
     private static final String LOGIN_SCHEME = "vinilo";   // vuelta del login en Chrome: vinilo://auth?code=…
 
@@ -111,6 +115,7 @@ public class MainActivity extends Activity {
         setupWebView();
         if (b == null) Updater.check(this);
         pendingUrl = safePending(getIntent());
+        openPlayerPending = getIntent().getBooleanExtra(EXTRA_OPEN_PLAYER, false);
 
         if (b != null) web.restoreState(b);
         if (AppLogin.isCallback(getIntent().getData(), LOGIN_SCHEME)) completeLogin(getIntent().getData());
@@ -189,6 +194,7 @@ public class MainActivity extends Activity {
             long d = c.getDuration();
             o.put("dur", d > 0 ? d : 0);
             o.put("playing", c.getPlayWhenReady() && c.getPlaybackState() != Player.STATE_ENDED);
+            o.put("buffering", c.getPlaybackState() == Player.STATE_BUFFERING);   // la web muestra el indicador de carga
             int rm = c.getRepeatMode();
             o.put("repeat", rm == Player.REPEAT_MODE_ONE ? "one" : rm == Player.REPEAT_MODE_ALL ? "all" : "off");
             stateJson = o.toString();
@@ -424,7 +430,21 @@ public class MainActivity extends Activity {
             WebSettingsCompat.setWebAuthenticationSupport(s, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP);
         web.addJavascriptInterface(new Bridge(), "ViniloNative");
 
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            // <input type="file"> (cambiar la carátula al editar una canción): sin esto el WebView no abre nada
+            @Override
+            public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                try {
+                    startActivityForResult(params.createIntent(), REQ_FILE);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -457,6 +477,7 @@ public class MainActivity extends Activity {
                 if (Api.HOST.equals(u.getHost()) && !p.startsWith("/oauth2") && Api.hasSession()) {
                     revealWeb();
                     flushPending();
+                    if (openPlayerPending) { openPlayerPending = false; v.evaluateJavascript("setTimeout(function(){window.__openPlayer&&window.__openPlayer()},400)", null); }
                     pushState();
                 }
             }
@@ -567,6 +588,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (i.getBooleanExtra(EXTRA_OPEN_PLAYER, false) && web.getVisibility() == View.VISIBLE)
+            web.evaluateJavascript("window.__openPlayer&&window.__openPlayer()", null);
         if (AppLogin.isCallback(i.getData(), LOGIN_SCHEME)) { completeLogin(i.getData()); return; }
         String u = safePending(i);
         if (u != null) {
@@ -606,6 +629,15 @@ public class MainActivity extends Activity {
         // a segundo plano en vez de cerrarse (la musica sigue sonando)
         if (web.getVisibility() == View.VISIBLE && web.canGoBack()) web.goBack();
         else moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_FILE && fileCallback != null) {
+            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+            fileCallback = null;
+        }
     }
 
     @Override

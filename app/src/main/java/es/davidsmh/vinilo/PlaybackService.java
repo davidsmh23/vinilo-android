@@ -44,10 +44,16 @@ public class PlaybackService extends MediaSessionService {
     private MediaSession session;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String reportedKey = "";
+    private static PlaybackService instance;
+    private String widgetKey = "";
+
+    /** El reproductor, si el servicio está vivo (lo usan los botones de los widgets). */
+    static ExoPlayer player() { PlaybackService s = instance; return s == null ? null : s.player; }
 
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         DataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setUserAgent("Vinilo-Android")
                 .setConnectTimeoutMs(15000)
@@ -100,6 +106,12 @@ public class PlaybackService extends MediaSessionService {
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) reportedKey = "";
             }
+
+            @Override
+            public void onEvents(@NonNull Player p, @NonNull Player.Events e) {
+                if (e.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                        Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED)) updateWidgets();
+            }
         });
         handler.post(reportTick);
     }
@@ -124,6 +136,23 @@ public class PlaybackService extends MediaSessionService {
         }
     };
 
+    /** Pasa a los widgets la canción actual y si suena (solo cuando cambia algo). */
+    private void updateWidgets() {
+        MediaItem cur = player.getCurrentMediaItem();
+        boolean playing = player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED;
+        String id = cur == null ? "" : cur.mediaId;
+        String title = cur == null ? null : String.valueOf(cur.mediaMetadata.title);
+        String artist = cur == null ? null : String.valueOf(cur.mediaMetadata.artist);
+        String key = id + "|" + playing + "|" + title;
+        if (key.equals(widgetKey)) return;
+        boolean newSong = !widgetKey.startsWith(id + "|");
+        widgetKey = key;
+        Widgets.save(this, title, artist, playing, id);
+        Widgets.refreshAll(this);
+        if (newSong && cur != null && cur.mediaMetadata.artworkUri != null)
+            Widgets.fetchArt(this, cur.mediaMetadata.artworkUri.toString(), id, () -> Widgets.refreshAll(this));
+    }
+
     @Nullable
     @Override
     public MediaSession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) {
@@ -139,8 +168,14 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        instance = null;
+        if (player != null) {
+            MediaItem cur = player.getCurrentMediaItem();
+            if (cur != null) Widgets.save(this, String.valueOf(cur.mediaMetadata.title), String.valueOf(cur.mediaMetadata.artist), false, cur.mediaId);
+        }
         if (session != null) { session.release(); session = null; }
         if (player != null) { player.release(); player = null; }
+        Widgets.refreshAll(this);
         super.onDestroy();
     }
 }

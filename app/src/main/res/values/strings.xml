@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_player_desc">Lo que suena, con controles. Cámbialo de tamaño y se adapta.</string>
+    <string name="widget_cover_desc">Solo la carátula de lo que suena.</string>
+</resources>
