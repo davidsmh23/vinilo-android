@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -13,7 +15,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -37,7 +43,9 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
+import androidx.webkit.ScriptHandler;
 import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import com.google.common.util.concurrent.ListenableFuture;
@@ -46,6 +54,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Locale;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -78,6 +88,11 @@ public class MainActivity extends Activity {
     private volatile CountDownLatch connected = new CountDownLatch(1);
     private volatile String stateJson = "null";
     private boolean started;
+    private boolean darkBars;
+
+    // margenes del sistema (barra de estado, muesca, barra de gestos) en px CSS, para la web
+    private String insetsJs = "";
+    private ScriptHandler insetsScript;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -91,6 +106,7 @@ public class MainActivity extends Activity {
         loginView = buildLogin();
         root.addView(loginView, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
+        setupEdgeToEdge(root);
 
         setupWebView();
         if (b == null) Updater.check(this);
@@ -281,6 +297,15 @@ public class MainActivity extends Activity {
             main.post(() -> applyBars(dark));
         }
 
+        /** Vibracion haptica del sistema (no necesita permiso). */
+        @JavascriptInterface
+        public void haptic(String kind) {
+            main.post(() -> web.performHapticFeedback(
+                    "long".equals(kind) ? HapticFeedbackConstants.LONG_PRESS
+                            : Build.VERSION.SDK_INT >= 27 ? HapticFeedbackConstants.KEYBOARD_PRESS : HapticFeedbackConstants.VIRTUAL_KEY,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING));
+        }
+
         @JavascriptInterface public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
         }
@@ -302,19 +327,82 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Barras del sistema del color de la web (el tema de la app puede no ser el del dispositivo). */
+    /** Iconos de las barras claros u oscuros segun lo que haya detras (la app dibuja de borde a borde). */
     private void applyBars(boolean dark) {
+        darkBars = dark;
+        View d = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                int m = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(dark ? 0 : m, m);
+            }
+        } else {
+            int f = d.getSystemUiVisibility();
+            f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            if (Build.VERSION.SDK_INT >= 27)
+                f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+            d.setSystemUiVisibility(f);
+        }
+        web.setBackgroundColor(getColor(dark ? R.color.dark_bg : R.color.light_bg));
+    }
+
+    /**
+     * De borde a borde: la web se dibuja detras de la barra de estado, la muesca y la barra de gestos
+     * (sin franjas negras). El WebView no informa de las barras del sistema en env(safe-area-inset-*),
+     * asi que se le pasan los margenes reales como --sat/--sab/--sal/--sar (px CSS) antes de pintar.
+     */
+    private void setupEdgeToEdge(View root) {
         Window w = getWindow();
-        int bg = getColor(dark ? R.color.dark_bg : R.color.light_bg);
-        w.setStatusBarColor(bg);
-        w.setNavigationBarColor(bg);
-        View d = w.getDecorView();
-        int f = d.getSystemUiVisibility();
-        f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        if (Build.VERSION.SDK_INT >= 27)
-            f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        d.setSystemUiVisibility(f);
-        web.setBackgroundColor(bg);
+        w.setStatusBarColor(Color.TRANSPARENT);
+        w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            w.setStatusBarContrastEnforced(false);
+            w.setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+        else w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        applyBars((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            int top, bottom, left, right, ime;
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets sb = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                top = sb.top; bottom = sb.bottom; left = sb.left; right = sb.right;
+                ime = ins.getInsets(WindowInsets.Type.ime()).bottom;
+            } else {
+                top = ins.getSystemWindowInsetTop(); bottom = ins.getSystemWindowInsetBottom();
+                left = ins.getSystemWindowInsetLeft(); right = ins.getSystemWindowInsetRight();
+                if (Build.VERSION.SDK_INT >= 28 && ins.getDisplayCutout() != null) top = Math.max(top, ins.getDisplayCutout().getSafeInsetTop());
+                ime = bottom > v.getHeight() / 4 ? bottom : 0;   // en Android < 11 el teclado llega como margen inferior
+            }
+            // con el teclado abierto la vista se encoge (al ir de borde a borde, adjustResize ya no lo hace)
+            v.setPadding(0, 0, 0, ime > bottom ? ime : 0);
+            float d = getResources().getDisplayMetrics().density;
+            setInsets(top / d, ime > 0 ? 0 : bottom / d, left / d, right / d);
+            loginView.setPadding(dp(28) + left, dp(32) + top, dp(28) + right, dp(32) + bottom);
+            return ins;
+        });
+    }
+
+    private void setInsets(float t, float b, float l, float r) {
+        String js = String.format(Locale.ROOT,
+                "(function(){window.__insets={t:%1$.1f,b:%2$.1f,l:%3$.1f,r:%4$.1f};(function a(){var d=document.documentElement;" +
+                "if(!d)return setTimeout(a,0);d.style.setProperty('--sat','%1$.1fpx');d.style.setProperty('--sab','%2$.1fpx');" +
+                "d.style.setProperty('--sal','%3$.1fpx');d.style.setProperty('--sar','%4$.1fpx');})();})();", t, b, l, r);
+        if (js.equals(insetsJs)) return;
+        insetsJs = js;
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {   // antes del primer pintado
+            if (insetsScript != null) insetsScript.remove();
+            insetsScript = WebViewCompat.addDocumentStartJavaScript(web, js, Collections.singleton(Api.BASE));
+        }
+        web.evaluateJavascript(js, null);
     }
 
     // ------------------------------------------------------------------ WebView y acceso
@@ -365,6 +453,7 @@ public class MainActivity extends Activity {
                 CookieManager.getInstance().flush();
                 Uri u = Uri.parse(url);
                 String p = u.getPath() == null ? "" : u.getPath();
+                if (!insetsJs.isEmpty()) v.evaluateJavascript(insetsJs, null);
                 if (Api.HOST.equals(u.getHost()) && !p.startsWith("/oauth2") && Api.hasSession()) {
                     revealWeb();
                     flushPending();
