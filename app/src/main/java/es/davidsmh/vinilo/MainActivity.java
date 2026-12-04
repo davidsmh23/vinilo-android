@@ -59,7 +59,7 @@ import java.util.concurrent.TimeUnit;
 public class MainActivity extends Activity {
     static final String EXTRA_PENDING_URL = "pending_url";
     private static final String HOME_URL = Api.BASE + "/";
-    private static final String SIGN_IN_URL = Api.BASE + "/oauth2/sign_in?rd=%2F";
+    private static final String LOGIN_SCHEME = "vinilo";   // vuelta del login en Chrome: vinilo://auth?code=…
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Executor mainExec = main::post;
@@ -97,7 +97,8 @@ public class MainActivity extends Activity {
         pendingUrl = safePending(getIntent());
 
         if (b != null) web.restoreState(b);
-        if (Api.hasSession()) {
+        if (AppLogin.isCallback(getIntent().getData(), LOGIN_SCHEME)) completeLogin(getIntent().getData());
+        else if (Api.hasSession()) {
             showLoading("Entrando…");
             if (b == null) web.loadUrl(HOME_URL);
         } else showLogin(null);
@@ -340,8 +341,13 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if ("https".equals(u.getScheme()) && (Api.HOST.equals(u.getHost()) || Api.ID_HOST.equals(u.getHost())))
-                    return false;
+                String path = u.getPath() == null ? "" : u.getPath();
+                // sesion caducada (oauth2-proxy manda al login): se entra otra vez por Chrome, no en el WebView
+                if (Api.ID_HOST.equals(u.getHost()) || (Api.HOST.equals(u.getHost()) && path.startsWith("/oauth2/sign_in"))) {
+                    showLogin("Tu sesión ha caducado. Vuelve a entrar.");
+                    return true;
+                }
+                if ("https".equals(u.getScheme()) && Api.HOST.equals(u.getHost())) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;
             }
@@ -352,7 +358,6 @@ public class MainActivity extends Activity {
                 String p = u.getPath() == null ? "" : u.getPath();
                 // el puente solo funciona en nuestras paginas (no en las de Pocket ID ni en /oauth2)
                 currentHost = Api.HOST.equals(u.getHost()) && !p.startsWith("/oauth2") ? Api.HOST : String.valueOf(u.getHost());
-                if (Api.ID_HOST.equals(u.getHost())) revealWeb();
             }
 
             @Override
@@ -424,9 +429,10 @@ public class MainActivity extends Activity {
         g.setCornerRadius(dp(28));
         loginBtn.setBackground(g);
         loginBtn.setStateListAnimator(null);
+        // Pocket ID se abre en Chrome: dentro del WebView las passkeys no funcionan (ver AppLogin)
         loginBtn.setOnClickListener(v -> {
-            showLoading("Redirigiendo a Pocket ID…");
-            web.loadUrl(SIGN_IN_URL);
+            AppLogin.start(this, Api.BASE);
+            status.setText("Completa el inicio de sesión en Chrome; volverás aquí solo.");
         });
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(56));
         blp.leftMargin = blp.rightMargin = dp(8);
@@ -460,9 +466,19 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** Vuelta del login en Chrome: canjear el codigo por la sesion y entrar. */
+    private void completeLogin(Uri data) {
+        showLoading("Entrando…");
+        AppLogin.finish(this, data, Api.BASE, (ok, msg) -> {
+            if (ok) web.loadUrl(HOME_URL);
+            else showLogin(msg);
+        });
+    }
+
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (AppLogin.isCallback(i.getData(), LOGIN_SCHEME)) { completeLogin(i.getData()); return; }
         String u = safePending(i);
         if (u != null) {
             pendingUrl = u;

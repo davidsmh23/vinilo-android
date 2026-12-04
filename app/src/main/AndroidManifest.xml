@@ -23,6 +23,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- vuelta del inicio de sesión en Chrome (AppLogin): vinilo://auth?code=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vinilo" android:host="auth" />
+            </intent-filter>
         </activity>
 
         <!-- «Compartir» desde YouTube Music / YouTube / SoundCloud: encola la descarga en Tapedeck (M4A) -->
