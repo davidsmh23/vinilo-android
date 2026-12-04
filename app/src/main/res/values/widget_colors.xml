@@ -1,0 +1,9 @@
+<resources>
+    <!-- widgets: colores Material You (con Android 12+ salen del fondo de pantalla) -->
+    <color name="wd_bg">#FFE3EA</color>
+    <color name="wd_shape">#FFD0DC</color>
+    <color name="wd_btn">#FF2D55</color>
+    <color name="wd_on_btn">#FFFFFF</color>
+    <color name="wd_text">#2B0F17</color>
+    <color name="wd_dim">#8A5563</color>
+</resources>

@@ -47,14 +47,26 @@
             </intent-filter>
         </activity>
 
-        <!-- Widgets de la pantalla de inicio -->
-        <receiver android:name=".Widgets$PlayerWidget" android:exported="true" android:label="Vinilo">
+        <!-- Widgets de la pantalla de inicio (Material You: colores del fondo de pantalla) -->
+        <receiver android:name=".Widgets$DiscWidget" android:exported="true" android:label="Vinilo · Disco">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_disc" />
         </receiver>
-        <receiver android:name=".Widgets$CoverWidget" android:exported="true" android:label="Vinilo · Carátula">
+        <receiver android:name=".Widgets$CookieWidget" android:exported="true" android:label="Vinilo · Galleta">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cover" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cookie" />
+        </receiver>
+        <receiver android:name=".Widgets$CircleWidget" android:exported="true" android:label="Vinilo · Círculo">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_circle" />
+        </receiver>
+        <receiver android:name=".Widgets$SunWidget" android:exported="true" android:label="Vinilo · Sol">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sun" />
+        </receiver>
+        <receiver android:name=".Widgets$PillWidget" android:exported="true" android:label="Vinilo · Píldora">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pill" />
         </receiver>
         <receiver android:name=".Widgets$Action" android:exported="false" />
 

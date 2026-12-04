@@ -1,4 +1,7 @@
 <resources>
-    <string name="widget_player_desc">Lo que suena, con controles. Cámbialo de tamaño y se adapta.</string>
-    <string name="widget_cover_desc">Solo la carátula de lo que suena.</string>
+    <string name="wd_disc_desc">La carátula en círculo sobre un cuadrado con el color de tu fondo de pantalla.</string>
+    <string name="wd_cookie_desc">Forma ondulada con la carátula en el centro.</string>
+    <string name="wd_circle_desc">Un disco: la carátula dentro de un aro de color.</string>
+    <string name="wd_sun_desc">La carátula recortada con una forma de doce ondas.</string>
+    <string name="wd_pill_desc">Cápsula con la carátula, la canción y ▶.</string>
 </resources>

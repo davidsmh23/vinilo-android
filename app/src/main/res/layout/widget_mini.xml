@@ -1,9 +1,0 @@
-<!-- 2×1 o menos: carátula + reproducir -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_bg" android:orientation="horizontal" android:gravity="center" android:padding="8dp">
-    <ImageView android:id="@+id/w_art" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-        android:scaleType="centerCrop" android:src="@drawable/widget_ph" android:contentDescription="Carátula" />
-    <ImageView android:id="@+id/w_play" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginStart="8dp"
-        android:background="@drawable/widget_play_bg" android:padding="11dp" android:src="@drawable/ic_w_play" android:contentDescription="Reproducir" />
-</LinearLayout>

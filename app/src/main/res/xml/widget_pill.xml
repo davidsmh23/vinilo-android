@@ -1,0 +1,5 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="200dp" android:minHeight="50dp" android:minResizeWidth="160dp" android:minResizeHeight="40dp"
+    android:targetCellWidth="4" android:targetCellHeight="1" android:resizeMode="horizontal" android:widgetCategory="home_screen|keyguard"
+    android:updatePeriodMillis="0" android:initialLayout="@layout/widget_pill" android:previewLayout="@layout/widget_pill"
+    android:description="@string/wd_pill_desc" />

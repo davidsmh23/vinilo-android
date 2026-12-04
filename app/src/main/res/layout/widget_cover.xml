@@ -1,9 +1,0 @@
-<!-- «Carátula»: solo la portada, con un ▶ discreto en la esquina -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_bg">
-    <ImageView android:id="@+id/w_art" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:scaleType="centerCrop" android:src="@drawable/widget_ph" android:contentDescription="Carátula" />
-    <ImageView android:id="@+id/w_play" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="bottom|end" android:layout_margin="10dp"
-        android:background="@drawable/widget_play_bg" android:padding="10dp" android:src="@drawable/ic_w_play" android:contentDescription="Reproducir" />
-</FrameLayout>
