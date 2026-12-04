@@ -47,6 +47,36 @@ public class PlaybackService extends MediaSessionService {
     private static PlaybackService instance;
     private String widgetKey = "";
 
+    // ---------------------------------------------------------------- temporizador de apagado
+    private long sleepAtMs = 0;
+    private boolean sleepEotOn = false;
+    private int fadeStep = 0;
+    static long sleepAt() { PlaybackService s = instance; return s == null ? 0 : s.sleepAtMs; }
+    static boolean sleepEot() { PlaybackService s = instance; return s != null && s.sleepEotOn; }
+
+    /** ms > 0: parar dentro de ms; eot: al acabar la cancion; ambos 0/false: quitarlo. */
+    static void sleep(int ms, boolean eot) {
+        PlaybackService s = instance;
+        if (s == null || s.player == null) return;
+        s.handler.removeCallbacks(s.fadeRun);
+        s.player.setVolume(1f);
+        s.sleepAtMs = 0; s.sleepEotOn = false;
+        s.player.setPauseAtEndOfMediaItems(false);
+        if (eot) { s.sleepEotOn = true; s.player.setPauseAtEndOfMediaItems(true); }
+        else if (ms > 0) { s.sleepAtMs = System.currentTimeMillis() + ms; s.fadeStep = 0; s.handler.postDelayed(s.fadeRun, ms); }
+    }
+
+    /** Al llegar la hora: 8 s bajando el volumen y pausa (como en las apps de musica). */
+    private final Runnable fadeRun = new Runnable() {
+        @Override
+        public void run() {
+            if (player == null) return;
+            fadeStep++;
+            if (fadeStep <= 16) { player.setVolume(1f - fadeStep / 16f); handler.postDelayed(this, 500); return; }
+            player.pause(); player.setVolume(1f); sleepAtMs = 0; fadeStep = 0;
+        }
+    };
+
     /** El reproductor, si el servicio está vivo (lo usan los botones de los widgets). */
     static ExoPlayer player() { PlaybackService s = instance; return s == null ? null : s.player; }
 
@@ -105,6 +135,14 @@ public class PlaybackService extends MediaSessionService {
             @Override
             public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) reportedKey = "";
+            }
+
+            @Override
+            public void onPlayWhenReadyChanged(boolean pwr, int reason) {
+                // «al acabar la cancion»: ya se ha parado; se desactiva para que la siguiente suene normal
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && sleepEotOn) {
+                    sleepEotOn = false; player.setPauseAtEndOfMediaItems(false);
+                }
             }
 
             @Override

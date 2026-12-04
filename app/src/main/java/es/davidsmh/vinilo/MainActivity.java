@@ -131,7 +131,6 @@ public class MainActivity extends Activity {
         super.onStart();
         started = true;
         web.onResume();
-        connected = new CountDownLatch(1);
         SessionToken token = new SessionToken(this, new ComponentName(this, PlaybackService.class));
         controllerFuture = new MediaController.Builder(this, token).buildAsync();
         controllerFuture.addListener(() -> {
@@ -194,7 +193,9 @@ public class MainActivity extends Activity {
             long d = c.getDuration();
             o.put("dur", d > 0 ? d : 0);
             o.put("playing", c.getPlayWhenReady() && c.getPlaybackState() != Player.STATE_ENDED);
-            o.put("buffering", c.getPlaybackState() == Player.STATE_BUFFERING);   // la web muestra el indicador de carga
+            o.put("buffering", c.getPlaybackState() == Player.STATE_BUFFERING);
+            o.put("sleepAt", PlaybackService.sleepAt());
+            o.put("sleepEot", PlaybackService.sleepEot());   // la web muestra el indicador de carga
             int rm = c.getRepeatMode();
             o.put("repeat", rm == Player.REPEAT_MODE_ONE ? "one" : rm == Player.REPEAT_MODE_ALL ? "all" : "off");
             stateJson = o.toString();
@@ -289,12 +290,16 @@ public class MainActivity extends Activity {
             withController(() -> controller.setRepeatMode(m));
         }
 
-        /** Estado actual; si el reproductor aun se esta conectando, espera un momento (hilo del binder). */
+        /** Estado actual, sin esperar: si aun no hay conexion con el servicio devuelve "null" y la web
+         *  espera al primer aviso (__viniloState). Antes esperaba hasta 2 s y congelaba la web al abrir. */
         @JavascriptInterface
-        public String getState() {
-            if (!ours()) return "null";
-            try { connected.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
-            return stateJson;
+        public String getState() { return ours() ? stateJson : "null"; }
+
+        /** Temporizador de apagado: ms = 0 lo quita; eot = parar al acabar la cancion. */
+        @JavascriptInterface
+        public void setSleepTimer(int ms, boolean eot) {
+            if (!ours()) return;
+            main.post(() -> { PlaybackService.sleep(ms, eot); updateState(); pushState(); });
         }
 
         @JavascriptInterface
