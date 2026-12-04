@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
         if (AppLogin.isCallback(getIntent().getData(), LOGIN_SCHEME)) completeLogin(getIntent().getData());
         else if (Api.hasSession()) {
             showLoading("Entrando…");
-            if (b == null) web.loadUrl(HOME_URL);
+            if (b == null) web.loadUrl(openPlayerPending ? HOME_URL + "?player=1" : HOME_URL);   // desde un widget: la web arranca con el reproductor abierto
         } else showLogin(null);
     }
 
@@ -323,6 +323,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void checkUpdate() { if (ours()) main.post(() -> Updater.check(MainActivity.this, true)); }
 
+        /** La web ya está lista (con el reproductor abierto si venía de un widget): mostrarla. */
+        @JavascriptInterface public void reveal() { if (ours()) main.post(MainActivity.this::revealWeb); }
+
         @JavascriptInterface public void sessionExpired() { if (ours()) main.post(() -> showLogin("La sesión ha caducado. Vuelve a entrar.")); }
 
         @JavascriptInterface
@@ -480,9 +483,11 @@ public class MainActivity extends Activity {
                 String p = u.getPath() == null ? "" : u.getPath();
                 if (!insetsJs.isEmpty()) v.evaluateJavascript(insetsJs, null);
                 if (Api.HOST.equals(u.getHost()) && !p.startsWith("/oauth2") && Api.hasSession()) {
-                    revealWeb();
+                    // desde un widget, la pantalla de carga se queda hasta que la web avisa (reveal) de que el
+                    // reproductor ya está abierto: así no se ve Inicio antes. Si no avisa en 5 s, se muestra igual.
+                    if (openPlayerPending) { openPlayerPending = false; main.postDelayed(MainActivity.this::revealWeb, 5000); }
+                    else revealWeb();
                     flushPending();
-                    if (openPlayerPending) { openPlayerPending = false; v.evaluateJavascript("setTimeout(function(){window.__openPlayer&&window.__openPlayer()},400)", null); }
                     pushState();
                 }
             }
@@ -593,8 +598,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        // app ya abierta: el reproductor se abre al instante (sin animación) mientras Android la trae al frente
         if (i.getBooleanExtra(EXTRA_OPEN_PLAYER, false) && web.getVisibility() == View.VISIBLE)
-            web.evaluateJavascript("window.__openPlayer&&window.__openPlayer()", null);
+            web.evaluateJavascript("window.__openPlayer&&window.__openPlayer(true)", null);
         if (AppLogin.isCallback(i.getData(), LOGIN_SCHEME)) { completeLogin(i.getData()); return; }
         String u = safePending(i);
         if (u != null) {
