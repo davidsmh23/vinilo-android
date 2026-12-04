@@ -1,0 +1,13 @@
+<resources>
+    <!-- Día/noche según el dispositivo: con targetSdk >= 33 el WebView toma prefers-color-scheme
+         del tema de la app (ver la memoria de Tapedeck). -->
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+
+</resources>

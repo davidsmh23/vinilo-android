@@ -1,0 +1,520 @@
+package es.davidsmh.vinilo;
+
+import android.app.Activity;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.Player;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionToken;
+import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewFeature;
+
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Vinilo: la interfaz es la web (vinilo.davidsmh.es) dentro de un WebView; el audio lo reproduce
+ * PlaybackService (Media3) y la web lo controla con window.ViniloNative. El servicio avisa a la
+ * web con window.__viniloState({...}). Sesion: cookie de oauth2-proxy tras Pocket ID.
+ */
+public class MainActivity extends Activity {
+    static final String EXTRA_PENDING_URL = "pending_url";
+    private static final String HOME_URL = Api.BASE + "/";
+    private static final String SIGN_IN_URL = Api.BASE + "/oauth2/sign_in?rd=%2F";
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Executor mainExec = main::post;
+    private WebView web;
+    private LinearLayout loginView;
+    private Button loginBtn;
+    private TextView status;
+    private ProgressBar spinner;
+    private String pendingUrl;
+    private volatile String currentHost = "";
+
+    // reproductor (MediaController conectado a PlaybackService)
+    private ListenableFuture<MediaController> controllerFuture;
+    private MediaController controller;
+    private final List<Runnable> pendingCmds = new ArrayList<>();
+    private volatile CountDownLatch connected = new CountDownLatch(1);
+    private volatile String stateJson = "null";
+    private boolean started;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.bg));
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.bg));
+        web.setVisibility(View.INVISIBLE);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        loginView = buildLogin();
+        root.addView(loginView, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+
+        setupWebView();
+        if (b == null) Updater.check(this);
+        pendingUrl = safePending(getIntent());
+
+        if (b != null) web.restoreState(b);
+        if (Api.hasSession()) {
+            showLoading("Entrando…");
+            if (b == null) web.loadUrl(HOME_URL);
+        } else showLogin(null);
+    }
+
+    // ------------------------------------------------------------------ reproductor
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        web.onResume();
+        connected = new CountDownLatch(1);
+        SessionToken token = new SessionToken(this, new ComponentName(this, PlaybackService.class));
+        controllerFuture = new MediaController.Builder(this, token).buildAsync();
+        controllerFuture.addListener(() -> {
+            try {
+                controller = controllerFuture.get();
+            } catch (Exception e) {
+                connected.countDown();
+                return;
+            }
+            controller.addListener(playerListener);
+            updateState();
+            connected.countDown();
+            for (Runnable r : pendingCmds) r.run();
+            pendingCmds.clear();
+            pushState();
+            main.post(ticker);
+        }, mainExec);
+    }
+
+    @Override
+    protected void onStop() {
+        started = false;
+        main.removeCallbacks(ticker);
+        if (controller != null) controller.removeListener(playerListener);
+        if (controllerFuture != null) MediaController.releaseFuture(controllerFuture);
+        controller = null;
+        web.onPause();   // la musica sigue en el servicio; la web no gasta bateria
+        super.onStop();
+    }
+
+    private final Player.Listener playerListener = new Player.Listener() {
+        @Override
+        public void onEvents(@NonNull Player p, @NonNull Player.Events events) {
+            updateState();
+            pushState();
+        }
+    };
+
+    /** Mientras suena y la app esta a la vista, la web recibe la posicion cada medio segundo. */
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            if (!started) return;
+            if (controller != null && controller.isPlaying()) { updateState(); pushState(); }
+            main.postDelayed(this, 500);
+        }
+    };
+
+    /** Foto del estado del reproductor (hilo principal) para la web. */
+    private void updateState() {
+        MediaController c = controller;
+        if (c == null) return;
+        try {
+            JSONObject o = new JSONObject();
+            JSONArray ids = new JSONArray();
+            for (int i = 0; i < c.getMediaItemCount(); i++) ids.put(c.getMediaItemAt(i).mediaId);
+            o.put("ids", ids);
+            o.put("idx", c.getCurrentMediaItemIndex());
+            o.put("pos", Math.max(0, c.getCurrentPosition()));
+            long d = c.getDuration();
+            o.put("dur", d > 0 ? d : 0);
+            o.put("playing", c.getPlayWhenReady() && c.getPlaybackState() != Player.STATE_ENDED);
+            int rm = c.getRepeatMode();
+            o.put("repeat", rm == Player.REPEAT_MODE_ONE ? "one" : rm == Player.REPEAT_MODE_ALL ? "all" : "off");
+            stateJson = o.toString();
+        } catch (Exception ignored) { }
+    }
+
+    private void pushState() {
+        if (!Api.HOST.equals(currentHost)) return;
+        web.evaluateJavascript("window.__viniloState&&window.__viniloState(" + stateJson + ")", null);
+    }
+
+    /** Ejecuta en el hilo principal con el controlador conectado (si aun no lo esta, en cola). */
+    private void withController(Runnable r) {
+        main.post(() -> {
+            if (controller != null) r.run();
+            else pendingCmds.add(r);
+        });
+    }
+
+    private static List<MediaItem> parseItems(String json) {
+        List<MediaItem> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(json);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                Uri uri = Uri.parse(o.optString("url"));
+                if (!Api.isOurStream(uri)) continue;
+                MediaMetadata.Builder md = new MediaMetadata.Builder()
+                        .setTitle(o.optString("title"))
+                        .setArtist(o.optString("artist"))
+                        .setAlbumTitle(o.optString("album"));
+                String art = o.optString("art");
+                if (!art.isEmpty() && Api.isOurImage(Uri.parse(art))) md.setArtworkUri(Uri.parse(art));
+                out.add(new MediaItem.Builder()
+                        .setMediaId(o.optString("id"))
+                        .setUri(uri)
+                        .setRequestMetadata(new MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+                        .setMediaMetadata(md.build())
+                        .build());
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** API para la web. Solo responde si la pagina cargada es la nuestra (no Pocket ID). */
+    private class Bridge {
+        private boolean ours() { return Api.HOST.equals(currentHost); }
+
+        @JavascriptInterface
+        public void setQueue(String json, int idx, int posMs, boolean play, boolean keep) {
+            if (!ours()) return;
+            final List<MediaItem> items = parseItems(json);
+            if (items.isEmpty()) return;
+            final int i = Math.max(0, Math.min(idx, items.size() - 1));
+            withController(() -> {
+                MediaController c = controller;
+                MediaItem cur = c.getCurrentMediaItem();
+                if (keep && cur != null && cur.mediaId.equals(items.get(i).mediaId)) {
+                    // misma cancion sonando (aleatorio on/off): se cambia la cola alrededor sin cortar
+                    int ci = c.getCurrentMediaItemIndex(), n = c.getMediaItemCount();
+                    if (ci + 1 < n) c.removeMediaItems(ci + 1, n);
+                    if (ci > 0) c.removeMediaItems(0, ci);
+                    if (i > 0) c.addMediaItems(0, items.subList(0, i));
+                    if (i + 1 < items.size()) c.addMediaItems(items.subList(i + 1, items.size()));
+                } else {
+                    c.setMediaItems(items, i, Math.max(0, posMs));
+                    c.prepare();
+                    c.setPlayWhenReady(play);
+                }
+            });
+        }
+
+        @JavascriptInterface public void play() { if (ours()) withController(() -> { if (controller.getPlaybackState() == Player.STATE_IDLE) controller.prepare(); if (controller.getPlaybackState() == Player.STATE_ENDED) controller.seekToDefaultPosition(); controller.play(); }); }
+        @JavascriptInterface public void pause() { if (ours()) withController(() -> controller.pause()); }
+        @JavascriptInterface public void seek(int ms) { if (ours()) withController(() -> controller.seekTo(Math.max(0, ms))); }
+        @JavascriptInterface public void skipTo(int i) { if (ours()) withController(() -> { if (i >= 0 && i < controller.getMediaItemCount()) { controller.seekToDefaultPosition(i); controller.prepare(); controller.play(); } }); }
+        @JavascriptInterface public void move(int from, int to) { if (ours()) withController(() -> { int n = controller.getMediaItemCount(); if (from >= 0 && from < n && to >= 0 && to < n) controller.moveMediaItem(from, to); }); }
+        @JavascriptInterface public void remove(int i) { if (ours()) withController(() -> { if (i >= 0 && i < controller.getMediaItemCount()) controller.removeMediaItem(i); }); }
+
+        @JavascriptInterface
+        public void add(String json, int at) {
+            if (!ours()) return;
+            final List<MediaItem> items = parseItems(json);
+            if (items.isEmpty()) return;
+            withController(() -> controller.addMediaItems(Math.max(0, Math.min(at, controller.getMediaItemCount())), items));
+        }
+
+        @JavascriptInterface
+        public void setRepeat(String mode) {
+            if (!ours()) return;
+            final int m = "one".equals(mode) ? Player.REPEAT_MODE_ONE : "all".equals(mode) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF;
+            withController(() -> controller.setRepeatMode(m));
+        }
+
+        /** Estado actual; si el reproductor aun se esta conectando, espera un momento (hilo del binder). */
+        @JavascriptInterface
+        public String getState() {
+            if (!ours()) return "null";
+            try { connected.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            return stateJson;
+        }
+
+        @JavascriptInterface
+        public void setDarkTheme(boolean dark) {
+            if (!ours()) return;
+            main.post(() -> applyBars(dark));
+        }
+
+        @JavascriptInterface public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+        }
+
+        @JavascriptInterface public void checkUpdate() { if (ours()) main.post(() -> Updater.check(MainActivity.this, true)); }
+
+        @JavascriptInterface public void sessionExpired() { if (ours()) main.post(() -> showLogin("La sesión ha caducado. Vuelve a entrar.")); }
+
+        @JavascriptInterface
+        public void logout() {
+            if (!ours()) return;
+            main.post(() -> {
+                if (controller != null) { controller.stop(); controller.clearMediaItems(); }
+                CookieManager.getInstance().removeAllCookies(v -> CookieManager.getInstance().flush());
+                web.clearHistory();
+                web.loadUrl("about:blank");
+                showLogin("Has cerrado sesión.");
+            });
+        }
+    }
+
+    /** Barras del sistema del color de la web (el tema de la app puede no ser el del dispositivo). */
+    private void applyBars(boolean dark) {
+        Window w = getWindow();
+        int bg = getColor(dark ? R.color.dark_bg : R.color.light_bg);
+        w.setStatusBarColor(bg);
+        w.setNavigationBarColor(bg);
+        View d = w.getDecorView();
+        int f = d.getSystemUiVisibility();
+        f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        if (Build.VERSION.SDK_INT >= 27)
+            f = dark ? (f & ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) : (f | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        d.setSystemUiVisibility(f);
+        web.setBackgroundColor(bg);
+    }
+
+    // ------------------------------------------------------------------ WebView y acceso
+    private void setupWebView() {
+        CookieManager cm = CookieManager.getInstance();
+        cm.setAcceptCookie(true);
+        cm.setAcceptThirdPartyCookies(web, false);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setSupportMultipleWindows(false);
+        s.setMediaPlaybackRequiresUserGesture(true);   // la web no reproduce: lo hace el servicio
+        // Passkeys (WebAuthn) en el WebView via Credential Manager; requiere assetlinks.json en id.davidsmh.es
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION))
+            WebSettingsCompat.setWebAuthenticationSupport(s, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP);
+        web.addJavascriptInterface(new Bridge(), "ViniloNative");
+
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if ("https".equals(u.getScheme()) && (Api.HOST.equals(u.getHost()) || Api.ID_HOST.equals(u.getHost())))
+                    return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
+                return true;
+            }
+
+            @Override
+            public void onPageStarted(WebView v, String url, Bitmap f) {
+                Uri u = Uri.parse(url);
+                String p = u.getPath() == null ? "" : u.getPath();
+                // el puente solo funciona en nuestras paginas (no en las de Pocket ID ni en /oauth2)
+                currentHost = Api.HOST.equals(u.getHost()) && !p.startsWith("/oauth2") ? Api.HOST : String.valueOf(u.getHost());
+                if (Api.ID_HOST.equals(u.getHost())) revealWeb();
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                CookieManager.getInstance().flush();
+                Uri u = Uri.parse(url);
+                String p = u.getPath() == null ? "" : u.getPath();
+                if (Api.HOST.equals(u.getHost()) && !p.startsWith("/oauth2") && Api.hasSession()) {
+                    revealWeb();
+                    flushPending();
+                    pushState();
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame()) showLogin("No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.");
+            }
+        });
+    }
+
+    private LinearLayout buildLogin() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER);
+        l.setPadding(dp(28), dp(32), dp(28), dp(32));
+        l.setBackgroundColor(getColor(R.color.bg));
+        l.setClickable(true);
+
+        FrameLayout logo = new FrameLayout(this);
+        GradientDrawable lb = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{getColor(R.color.grad_start), getColor(R.color.grad_end)});
+        lb.setCornerRadius(dp(26));
+        logo.setBackground(lb);
+        logo.setElevation(dp(6));
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.ic_fg);
+        logo.addView(mark, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(dp(96), dp(96));
+        llp.bottomMargin = dp(28);
+        l.addView(logo, llp);
+
+        TextView title = new TextView(this);
+        title.setText("Vinilo");
+        title.setTextColor(getColor(R.color.text));
+        title.setTextSize(32);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        title.setLetterSpacing(-0.02f);
+        title.setGravity(Gravity.CENTER);
+        l.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("Tu música de Jellyfin, y descargas con Tapedeck.\nInicia sesión con Pocket ID para continuar.");
+        sub.setTextColor(getColor(R.color.text_dim));
+        sub.setTextSize(15);
+        sub.setLineSpacing(0, 1.15f);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, dp(10), 0, dp(36));
+        l.addView(sub);
+
+        loginBtn = new Button(this);
+        loginBtn.setText("Entrar con Pocket ID");
+        loginBtn.setAllCaps(false);
+        loginBtn.setTextColor(getColor(R.color.on_accent));
+        loginBtn.setTextSize(16);
+        loginBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(getColor(R.color.accent));
+        g.setCornerRadius(dp(28));
+        loginBtn.setBackground(g);
+        loginBtn.setStateListAnimator(null);
+        loginBtn.setOnClickListener(v -> {
+            showLoading("Redirigiendo a Pocket ID…");
+            web.loadUrl(SIGN_IN_URL);
+        });
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(56));
+        blp.leftMargin = blp.rightMargin = dp(8);
+        l.addView(loginBtn, blp);
+
+        spinner = new ProgressBar(this);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(getColor(R.color.accent)));
+        spinner.setVisibility(View.GONE);
+        l.addView(spinner, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        status = new TextView(this);
+        status.setTextColor(getColor(R.color.text_dim));
+        status.setTextSize(14);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(18), 0, 0);
+        l.addView(status);
+        return l;
+    }
+
+    /** Envia la descarga que llego por Compartir mientras no habia sesion. */
+    private void flushPending() {
+        final String url = pendingUrl;
+        if (url == null) return;
+        pendingUrl = null;
+        new Thread(() -> {
+            int r = Api.enqueueM4a(url);
+            runOnUiThread(() -> {
+                if (r == Api.AUTH) { pendingUrl = url; return; }
+                Toast.makeText(this, r == Api.OK ? "Descarga M4A en cola ✔" : "No se pudo enviar la descarga", Toast.LENGTH_LONG).show();
+            });
+        }).start();
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String u = safePending(i);
+        if (u != null) {
+            pendingUrl = u;
+            if (Api.hasSession()) flushPending();
+        }
+    }
+
+    private static String safePending(Intent i) {
+        String u = i == null ? null : i.getStringExtra(EXTRA_PENDING_URL);
+        return Api.isMediaUrl(u) ? u : null;
+    }
+
+    private void revealWeb() {
+        web.setVisibility(View.VISIBLE);
+        loginView.setVisibility(View.GONE);
+    }
+
+    private void showLoading(String msg) {
+        loginView.setVisibility(View.VISIBLE);
+        loginBtn.setVisibility(View.GONE);
+        spinner.setVisibility(View.VISIBLE);
+        status.setText(msg);
+    }
+
+    private void showLogin(String msg) {
+        web.setVisibility(View.INVISIBLE);
+        loginView.setVisibility(View.VISIBLE);
+        loginBtn.setVisibility(View.VISIBLE);
+        spinner.setVisibility(View.GONE);
+        status.setText(msg == null ? "" : msg);
+    }
+
+    @Override
+    public void onBackPressed() {
+        // «atras» cierra el reproductor, menus y vistas de la web (history); en la raiz, la app pasa
+        // a segundo plano en vez de cerrarse (la musica sigue sonando)
+        if (web.getVisibility() == View.VISIBLE && web.canGoBack()) web.goBack();
+        else moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.removeJavascriptInterface("ViniloNative");
+        web.destroy();
+        super.onDestroy();
+    }
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+}

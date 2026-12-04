@@ -1,0 +1,50 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'es.davidsmh.vinilo'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'es.davidsmh.vinilo'
+        minSdk 26
+        targetSdk 34
+        versionCode = Integer.parseInt(System.getenv('APP_VERSION_CODE') ?: '1')
+        versionName = (System.getenv('APP_VERSION_NAME') ?: '1.0.0').replaceFirst('^v', '')
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv('KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('KEYSTORE_FILE')) signingConfig signingConfigs.release
+        }
+    }
+    lint {
+        // Media3 marca parte de su API como @UnstableApi; no debe parar la compilacion de release
+        disable 'UnsafeOptInUsageError'
+        abortOnError false
+        checkReleaseBuilds false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-session:1.4.1'
+    implementation 'androidx.media3:media3-datasource:1.4.1'
+}

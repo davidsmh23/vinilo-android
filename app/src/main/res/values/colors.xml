@@ -1,0 +1,13 @@
+<resources>
+    <!-- claro (el oscuro está en values-night): mismos tonos que la web -->
+    <color name="bg">#F7F2F4</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="text">#1E1A1D</color>
+    <color name="text_dim">#6C6268</color>
+    <color name="accent">#B0306A</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="grad_start">#FF7AA8</color>
+    <color name="grad_end">#9B2D66</color>
+    <color name="dark_bg">#131014</color>
+    <color name="light_bg">#F7F2F4</color>
+</resources>

@@ -1,0 +1,47 @@
+# Compila la APK en GitHub Actions (nunca en la Pi). workflow_dispatch = solo comprobar que compila
+# (artefacto); tag v* = Release pública con Vinilo.apk (la app avisa sola de la versión nueva).
+name: Build APK
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+
+      - name: Decode keystore
+        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+        env: { KEYSTORE_B64: '${{ secrets.KEYSTORE_B64 }}' }
+
+      - name: Build release APK
+        run: gradle --no-daemon assembleRelease
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_VERSION_CODE: ${{ github.run_number }}
+          APP_VERSION_NAME: ${{ github.ref_name }}
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk Vinilo.apk
+
+      - uses: actions/upload-artifact@v4
+        with: { name: Vinilo-apk, path: Vinilo.apk }
+
+      - name: Publish release asset
+        if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "$GITHUB_REF_NAME" Vinilo.apk --title "$GITHUB_REF_NAME" --notes "APK de Android de Vinilo (reproductor de Jellyfin + descargas de Tapedeck)." || gh release upload "$GITHUB_REF_NAME" Vinilo.apk --clobber
+        env: { GH_TOKEN: '${{ github.token }}' }

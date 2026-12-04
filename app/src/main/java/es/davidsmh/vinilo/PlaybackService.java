@@ -1,0 +1,146 @@
+package es.davidsmh.vinilo;
+
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.CookieManager;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DataSourceBitmapLoader;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.ResolvingDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.session.MediaSession;
+import androidx.media3.session.MediaSessionService;
+
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.MoreExecutors;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.Executors;
+
+/**
+ * Reproduccion en segundo plano con Media3: ExoPlayer + MediaSession. Media3 pone la notificacion,
+ * los controles de la pantalla de bloqueo, el foco de audio, los botones de auriculares/Bluetooth y
+ * pausa al desconectar los auriculares. El audio y las caratulas se piden a vinilo.davidsmh.es con
+ * la cookie de sesion del WebView (Pocket ID); solo se admiten URLs de nuestro propio servidor.
+ */
+@UnstableApi
+public class PlaybackService extends MediaSessionService {
+    private ExoPlayer player;
+    private MediaSession session;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private String reportedKey = "";
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        DataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setUserAgent("Vinilo-Android")
+                .setConnectTimeoutMs(15000)
+                .setReadTimeoutMs(30000)
+                .setAllowCrossProtocolRedirects(false);
+        // Anade la cookie de oauth2-proxy (la renueva el WebView) a cada peticion de audio/caratula
+        DataSource.Factory withCookie = new ResolvingDataSource.Factory(http, spec -> {
+            if (!Api.HOST.equals(spec.uri.getHost())) return spec;
+            String c = CookieManager.getInstance().getCookie(Api.BASE);
+            return c == null ? spec : spec.withAdditionalHeaders(Collections.singletonMap("Cookie", c));
+        });
+
+        player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(withCookie))
+                .setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                        .build(), true)
+                .setHandleAudioBecomingNoisy(true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .build();
+
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
+        session = new MediaSession.Builder(this, player)
+                .setSessionActivity(open)
+                .setBitmapLoader(new DataSourceBitmapLoader(
+                        MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()), withCookie))
+                .setCallback(new MediaSession.Callback() {
+                    @NonNull
+                    @Override
+                    public ListenableFuture<List<MediaItem>> onAddMediaItems(@NonNull MediaSession s,
+                            @NonNull MediaSession.ControllerInfo c, @NonNull List<MediaItem> items) {
+                        // Media3 no pasa la URI (localConfiguration) del controlador a la sesion: va en
+                        // requestMetadata.mediaUri y se reconstruye aqui, validando que sea nuestra.
+                        List<MediaItem> out = new ArrayList<>();
+                        for (MediaItem m : items) {
+                            Uri u = m.requestMetadata.mediaUri;
+                            if (Api.isOurStream(u)) out.add(m.buildUpon().setUri(u).build());
+                        }
+                        return Futures.immediateFuture(out);
+                    }
+                })
+                .build();
+
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onMediaItemTransition(@Nullable MediaItem item, int reason) {
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) reportedKey = "";
+            }
+        });
+        handler.post(reportTick);
+    }
+
+    /** Marca la cancion como escuchada en Jellyfin al pasar la mitad (o 4 min), como la web. */
+    private final Runnable reportTick = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                MediaItem cur = player.getCurrentMediaItem();
+                long dur = player.getDuration(), pos = player.getCurrentPosition();
+                if (cur != null && player.isPlaying() && dur > 30000 && pos >= Math.min(dur / 2, 240000)) {
+                    String key = player.getCurrentMediaItemIndex() + ":" + cur.mediaId;
+                    if (!key.equals(reportedKey)) {
+                        reportedKey = key;
+                        final String id = cur.mediaId;
+                        if (id.matches("^[0-9a-f]{32}$")) new Thread(() -> Api.post("/api/played/" + id, null)).start();
+                    }
+                }
+            } catch (Exception ignored) { }
+            handler.postDelayed(this, 5000);
+        }
+    };
+
+    @Nullable
+    @Override
+    public MediaSession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) {
+        return session;
+    }
+
+    @Override
+    public void onTaskRemoved(@Nullable Intent rootIntent) {
+        // Al quitar la app de recientes: si no esta sonando, se cierra todo; si suena, sigue.
+        if (player == null || !player.getPlayWhenReady() || player.getMediaItemCount() == 0) stopSelf();
+    }
+
+    @Override
+    public void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        if (session != null) { session.release(); session = null; }
+        if (player != null) { player.release(); player = null; }
+        super.onDestroy();
+    }
+}
