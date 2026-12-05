@@ -141,6 +141,10 @@ window.JFB = (() => {
     const [a, b, c] = seg;
     if (a === 'me' && !b) { const u = await jf('/Users/Me'); return { name: u.Name, username: u.Name, email: null, theme: null, jellyfin: true, avatar: !!u.PrimaryImageTag, server: S.serverName || S.server }; }
     if (a === 'prefs') return { ok: true };
+    if (a === 'library' && b === 'sig') {
+      const r = await jf('/Items', { params: { userId: S.userId, IncludeItemTypes: 'Audio', Recursive: true, SortBy: 'DateCreated', SortOrder: 'Descending', Limit: 1, EnableImages: false, EnableUserData: false } });
+      return { sig: `${r.TotalRecordCount || 0}:${r.Items?.[0]?.Id || ''}`, busy: false };
+    }
     if (a === 'library') return library();
     if (a === 'song') { const it = await jf(`/Items/${b}`, { params: { userId: S.userId, Fields: 'DateCreated,Genres' } }); return song(it); }
     if (a === 'fav') { await jf(`/UserFavoriteItems/${b}`, { method, params: { userId: S.userId } }); return { ok: true, fav: method === 'POST' }; }

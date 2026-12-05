@@ -1670,7 +1670,32 @@ document.addEventListener('visibilitychange', () => {
     for (const pg of Object.values(STACKS).flat()) if (pg.hash === '#/home' || pg.hash === '#/') renderPage(pg);
   }
 });
-function scheduleLibraryRefresh() { clearTimeout(refreshT); refreshT = setTimeout(() => loadLibrary(true).catch(() => {}), 150000); }
+// Biblioteca en vivo: cada pocos segundos (con la app a la vista) se compara una firma barata del servidor
+// (n.º de canciones + la última añadida); si cambia, se recarga la biblioteca y se repintan las páginas.
+let libSig = null, sigT = 0;
+async function checkLibrary() {
+  clearTimeout(sigT);
+  if (document.hidden) return;
+  let next = JFMODE ? 30000 : 12000;
+  try {
+    const r = await api('/api/library/sig');
+    if (libSig && r.sig !== libSig) await liveReload();
+    libSig = r.sig;
+    if (r.busy) next = 3000;   // una descarga recién importada: mirar a menudo hasta que Jellyfin la tenga
+  } catch { next = 30000; }
+  sigT = setTimeout(checkLibrary, next);
+}
+async function liveReload() {
+  const before = new Set(L.songs.map(s => s.id));
+  await loadLibrary(true);
+  const added = L.songs.filter(s => !before.has(s.id));
+  for (const pg of Object.values(STACKS).flat()) renderPage(pg);
+  if (added.length === 1) toast(`«${added[0].title}» ya está en tu biblioteca`, 'music', 3500);
+  else if (added.length > 1) toast(`${added.length} canciones nuevas en tu biblioteca`, 'music', 3500);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkLibrary(); });
+// tras una descarga, mirar enseguida (y luego el servidor marca «busy» mientras beets/Jellyfin la procesan)
+function scheduleLibraryRefresh() { clearTimeout(refreshT); refreshT = setTimeout(checkLibrary, 4000); }
 
 /* ================================================================ cuenta y ajustes */
 /* tienda (solo APK de Play): quitar anuncios (pago único) y propinas, con la facturación de Google Play */
@@ -1786,6 +1811,7 @@ if (START_PLAYER) history.replaceState(null, '', location.pathname + location.ha
   wire();
   syncBars();
   if (JFMODE && !JFB.session) { JFB.showConnect(); NATIVE?.reveal?.(); return; }
+  setTimeout(checkLibrary, 8000);
   libReady = loadLibrary().catch(e => { const view = topPage()?.body || document.body; view.innerHTML = `<div class="empty" style="margin-top:20vh">${I('alert')}<b>No se pudo cargar la biblioteca</b>${esc(e.message)}<br><br><button class="btn solid" id="retry-lib">Reintentar</button></div>`; $('#retry-lib')?.addEventListener('click', () => location.reload()); throw e; });
   api('/api/me').then(me => {
     ME = me; $$('[data-account]').forEach(b => { b.innerHTML = avatarInner(); });
