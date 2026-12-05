@@ -1683,11 +1683,19 @@ window.__raspyStore = st => {
   if (STORE.thanks) { toast('¡Muchas gracias por tu apoyo!', 'heartF', 3200); STORE.thanks = false; }
 };
 const price = id => STORE.products.find(p => p.id === id)?.price || '';
+// Google Play solo cobra productos de precio fijo: «Otra cantidad» ofrece una escalera de importes
+const TIPS = [['tip_small', 'Un café', '1,99 €'], ['tip_medium', 'Un desayuno', '4,99 €'], ['tip_large', 'Una comida', '9,99 €']];
+const TIPS_MORE = [['tip_099', '0,99 €'], ['tip_299', '2,99 €'], ['tip_1999', '19,99 €'], ['tip_4999', '49,99 €']];
 function supportSheet() {
-  const tips = [['tip_small', 'Un café'], ['tip_medium', 'Un desayuno'], ['tip_large', 'Una comida']];
   openSheet(`<div class="sgroup"><div class="s-title">Apoyar ${APP}<br><span style="font-weight:400">La app es gratis y hecha por una persona. Si te gusta, puedes invitarme a algo.</span></div>` +
-    tips.map(([id, n]) => item('tip:' + id, 'heartF', n, `<span class="meta">${esc(price(id))}</span>`)).join('') + '</div>' + cancelGroup,
-  a => { closeSheet(); if (a.startsWith('tip:')) NATIVE?.buy?.(a.slice(4)); });
+    TIPS.map(([id, n, def]) => item('tip:' + id, 'heartF', n, `<span class="meta">${esc(price(id) || def)}</span>`)).join('') +
+    item('more', 'plus', 'Otra cantidad') + '</div>' + cancelGroup,
+  a => {
+    if (a === 'more') return openSheet(`<div class="sgroup"><div class="s-title">Elige cuánto quieres aportar</div>` +
+      TIPS_MORE.map(([id, def]) => item('tip:' + id, 'heartF', esc(price(id) || def))).join('') + '</div>' + cancelGroup,
+    b => { closeSheet(); if (b.startsWith('tip:')) NATIVE?.buy?.(b.slice(4)); });
+    closeSheet(); if (a.startsWith('tip:')) NATIVE?.buy?.(a.slice(4));
+  });
 }
 function accountSheet() {
   const mode = document.documentElement.dataset.theme || 'system';

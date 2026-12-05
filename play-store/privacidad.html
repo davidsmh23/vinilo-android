@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JellyMusic · Política de privacidad</title>
+<meta name="robots" content="index">
+<style>
+  :root { --bg: #fafafa; --fg: #1c1c1e; --dim: #6b6b70; --tint: #d63a78; --card: #fff; --line: #e5e5ea; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111113; --fg: #f2f2f4; --dim: #a1a1a8; --tint: #ff7aa8; --card: #1c1c1f; --line: #2c2c30; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 60px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  header img { width: 56px; height: 56px; border-radius: 14px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0; }
+  h2 { font-size: 19px; margin: 32px 0 8px; }
+  p, li { color: var(--fg); }
+  .dim { color: var(--dim); font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin: 18px 0; }
+  a { color: var(--tint); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 44px 0 24px; }
+</style>
+</head>
+<body>
+<main>
+<header><img src="icon.png" alt=""><h1>Política de privacidad de JellyMusic</h1></header>
+<p class="dim">Última actualización: 5 de diciembre de 2026 · <a href="#en">English version below</a></p>
+
+<div class="card">
+  <b>En resumen:</b> JellyMusic se conecta directamente al servidor Jellyfin que tú elijas. El desarrollador no tiene servidores para esta app, no ve tu música ni tus credenciales y no las recibe nunca. La versión gratuita muestra anuncios de Google AdMob, que pueden usar datos del dispositivo según el consentimiento que des. Si compras «Quitar anuncios», dejan de mostrarse anuncios y de pedirse.
+</div>
+
+<h2>1. Quién es el responsable</h2>
+<p>JellyMusic es una app independiente creada por un desarrollador particular. Para cualquier consulta sobre privacidad, escribe a <a href="mailto:jellymusic@davidsmh.es">jellymusic@davidsmh.es</a>.</p>
+<p>JellyMusic no está afiliada a Jellyfin ni la respalda el proyecto Jellyfin. «Jellyfin» es una marca de sus respectivos titulares.</p>
+
+<h2>2. Datos de tu servidor de música</h2>
+<p>Para funcionar, la app guarda <b>solo en tu dispositivo</b> la dirección de tu servidor Jellyfin, tu nombre de usuario y el código de sesión (token) que te da el servidor al iniciar sesión. Tu contraseña no se guarda: solo se envía a tu servidor en el momento de iniciar sesión.</p>
+<p>La app pide a tu servidor tu biblioteca, carátulas, letras, listas de reproducción y audio, y le comunica lo que escuchas (reproducciones y favoritos), igual que cualquier otra app de Jellyfin. Esa información va <b>directamente de tu dispositivo a tu servidor</b> y no pasa por ningún servidor del desarrollador. Lo que tu servidor haga con ella depende de quien lo administre.</p>
+<p>Al desconectar el servidor desde la app, o al desinstalarla, estos datos se borran del dispositivo.</p>
+
+<h2>3. Letras de canciones (LRCLIB)</h2>
+<p>Si tu servidor no tiene la letra de una canción, la app la busca en el servicio público <a href="https://lrclib.net" rel="noopener">LRCLIB</a>. Para ello envía el título, el artista, el álbum y la duración de la canción. No se envía ningún dato que te identifique (más allá de la dirección IP, que cualquier petición por Internet revela).</p>
+
+<h2>4. Anuncios (Google AdMob)</h2>
+<p>La versión gratuita muestra un banner publicitario de <b>Google AdMob</b>. Para mostrar y medir anuncios y prevenir el fraude, Google puede recoger y tratar:</p>
+<ul>
+  <li>el identificador de publicidad del dispositivo y otros identificadores;</li>
+  <li>la dirección IP y, a partir de ella, una ubicación aproximada;</li>
+  <li>información técnica del dispositivo y de la app, e interacciones con los anuncios;</li>
+  <li>datos de diagnóstico y rendimiento del componente de anuncios.</li>
+</ul>
+<p>En el Espacio Económico Europeo, el Reino Unido y Suiza, la app te pide el consentimiento antes de cargar anuncios personalizados, mediante la plataforma de gestión de consentimiento de Google. Puedes cambiar tu elección cuando quieras en <i>Perfil → Privacidad de los anuncios</i>. También puedes restablecer o eliminar el identificador de publicidad en los ajustes de Android.</p>
+<p>Más información: <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Cómo usa Google la información de las apps que utilizan sus servicios</a> y <a href="https://policies.google.com/privacy" rel="noopener">Política de privacidad de Google</a>.</p>
+
+<h2>5. Compras («Quitar anuncios» y propinas)</h2>
+<p>Los pagos los procesa <b>Google Play</b>. El desarrollador no recibe tus datos de pago. La app solo guarda en tu dispositivo si has comprado «Quitar anuncios», y lo consulta a Google Play para recuperarlo si reinstalas la app.</p>
+
+<h2>6. Lo que la app no hace</h2>
+<ul>
+  <li>No te pide crear ninguna cuenta con el desarrollador.</li>
+  <li>No incluye herramientas de analítica ni de seguimiento propias.</li>
+  <li>No vende ni comparte datos personales con terceros, aparte de lo descrito sobre Google AdMob y Google Play.</li>
+  <li>No accede a tus contactos, fotos, micrófono ni ubicación precisa.</li>
+</ul>
+
+<h2>7. Resumen de datos</h2>
+<table>
+  <tr><th>Dato</th><th>Dónde va</th><th>Para qué</th></tr>
+  <tr><td>Dirección del servidor, usuario y token de Jellyfin</td><td>Solo tu dispositivo y tu servidor</td><td>Funcionamiento de la app</td></tr>
+  <tr><td>Título, artista, álbum y duración de una canción</td><td>LRCLIB, si tu servidor no tiene la letra</td><td>Mostrar la letra</td></tr>
+  <tr><td>ID de publicidad, IP, ubicación aproximada, datos del dispositivo e interacciones con anuncios</td><td>Google AdMob</td><td>Anuncios, medición y prevención del fraude</td></tr>
+  <tr><td>Compras</td><td>Google Play</td><td>Procesar el pago y recordar «Quitar anuncios»</td></tr>
+</table>
+
+<h2>8. Menores</h2>
+<p>JellyMusic no está dirigida a menores de 13 años y no recoge a sabiendas datos de menores.</p>
+
+<h2>9. Tus derechos</h2>
+<p>Como los datos de la app se quedan en tu dispositivo y en tu servidor, puedes borrarlos desconectando el servidor o desinstalando la app. Para los datos que trata Google, puedes ejercer tus derechos ante Google. Si tienes cualquier duda, escribe a <a href="mailto:jellymusic@davidsmh.es">jellymusic@davidsmh.es</a>. También puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es" rel="noopener">aepd.es</a>).</p>
+
+<h2>10. Cambios</h2>
+<p>Si esta política cambia, se publicará aquí con su nueva fecha.</p>
+
+<hr id="en">
+<h1>JellyMusic privacy policy (English)</h1>
+<p class="dim">Last updated: 5 December 2026</p>
+<p><b>Summary:</b> JellyMusic connects directly to the Jellyfin server you choose. The developer runs no servers for this app and never receives your music, credentials or listening data. The free version shows Google AdMob ads, which may use device data depending on your consent. Buying “Remove ads” stops ads from being shown or requested.</p>
+<ul>
+  <li><b>Server data:</b> your server address, username and session token are stored only on your device and sent only to your server. Your password is not stored.</li>
+  <li><b>Lyrics:</b> if your server has no lyrics for a song, its title, artist, album and duration are sent to the public LRCLIB service.</li>
+  <li><b>Ads:</b> Google AdMob may collect your advertising ID, IP address and approximate location, device information, ad interactions and diagnostics, for advertising, measurement and fraud prevention. In the EEA, UK and Switzerland the app asks for consent through Google’s consent platform; you can change it in <i>Profile → Ad privacy</i>. See <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">how Google uses information from apps</a>.</li>
+  <li><b>Purchases:</b> processed by Google Play; the developer never receives payment details.</li>
+  <li>No account with the developer, no analytics, no sale of personal data. Not directed at children under 13.</li>
+  <li>Contact: <a href="mailto:jellymusic@davidsmh.es">jellymusic@davidsmh.es</a>. JellyMusic is not affiliated with or endorsed by the Jellyfin project.</li>
+</ul>
+</main>
+</body>
+</html>

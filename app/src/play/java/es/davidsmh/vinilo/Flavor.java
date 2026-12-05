@@ -230,7 +230,7 @@ final class Flavor {
 
     // ---------------------------------------------------------------- compras (Google Play Billing)
     static final String REMOVE_ADS = "remove_ads";
-    private static final String[] TIPS = { "tip_small", "tip_medium", "tip_large" };
+    private static final String[] TIPS = { "tip_small", "tip_medium", "tip_large", "tip_099", "tip_299", "tip_1999", "tip_4999" };
     private static BillingClient billing;
     private static final Map<String, ProductDetails> products = new HashMap<>();
     private static boolean thanks;
