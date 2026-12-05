@@ -6,31 +6,38 @@
   document.documentElement.style.setProperty('--sat', '34px');
   document.documentElement.style.setProperty('--sab', '18px');
   if (P.get('theme')) { try { localStorage.setItem('vinilo:theme', P.get('theme')); } catch { /* */ } document.documentElement.dataset.theme = P.get('theme'); }
+  // Extremoduro es el protagonista (más discos y más escuchado), con otros grupos alrededor
   const DISCS = [
-    ['Extremoduro', 'Agila', 1996, ['So payaso', 'Buscando una luna', 'Pepe Botika', 'Ama, ama, ama y ensancha el alma', 'Prometeo', 'Cuidado']],
-    ['Extremoduro', 'Yo, minoría absoluta', 2002, ['Standby', 'A fuego', 'Golfa', 'Ya me han informado', 'Molinos de viento']],
-    ['Extremoduro', 'Canciones prohibidas', 1998, ['Salir', 'Tu corazón', 'Si te vas', 'Golondrina']],
-    ['Extremoduro', 'La ley innata', 2008, ['Dulce introducción al caos', 'Primer movimiento: el sueño', 'Segundo movimiento: lo de fuera']],
-    ['Extremoduro', 'Material defectuoso', 2011, ['Si te vas', 'Desarraigo', 'Mi espíritu imperecedero']],
-    ['Extremoduro', 'Rock transgresivo', 1989, ['Jesucristo García', 'Extremaydura', 'Ni princesa ni esclava']],
-    ['Fito & Fitipaldis', 'Lo más lejos a tu lado', 2003, ['Soldadito marinero', 'Whisky barato', 'Por la boca vive el pez']],
-    ['Platero y Tú', 'Hay poco rock & roll', 1994, ['Hay poco rock & roll', 'Juliette', 'Al cantar']],
-    ['Robe', 'Mayéutica', 2021, ['Primer movimiento', 'Segundo movimiento', 'Tercer movimiento']],
-    ['Marea', 'Revolcón', 2000, ['Marea', 'Corazón de mimbre', 'El perro verde']],
+    ['Extremoduro', 'Agila', 1996, 'Rock', ['So payaso', 'Buscando una luna', 'Pepe Botika', 'Ama, ama, ama y ensancha el alma', 'Prometeo']],
+    ['Extremoduro', 'Yo, minoría absoluta', 2002, 'Rock', ['Standby', 'A fuego', 'Golfa', 'Ya me han informado']],
+    ['Extremoduro', 'Canciones prohibidas', 1998, 'Rock', ['Salir', 'Tu corazón', 'Golondrina']],
+    ['Extremoduro', 'La ley innata', 2008, 'Rock', ['Dulce introducción al caos', 'Primer movimiento: el sueño']],
+    ['Extremoduro', 'Material defectuoso', 2011, 'Rock', ['Si te vas', 'Desarraigo']],
+    ['Extremoduro', 'Rock transgresivo', 1989, 'Rock', ['Jesucristo García', 'Extremaydura']],
+    ['Héroes del Silencio', 'Senderos de traición', 1990, 'Rock', ['Entre dos tierras', 'Maldito duende', 'Despertar']],
+    ['Fito & Fitipaldis', 'Antes de que cuente diez', 2009, 'Pop rock', ['Antes de que cuente diez', 'Me equivocaría otra vez']],
+    ['Fito & Fitipaldis', 'Lo más lejos a tu lado', 2003, 'Pop rock', ['Soldadito marinero']],
+    ['Platero y Tú', 'Hay poco rock & roll', 1994, 'Rock', ['Hay poco rock & roll']],
+    ['Leño', '¡Corre, corre!', 1982, 'Rock', ['Maneras de vivir']],
+    ['Los Suaves', 'Ese día piensa en mí', 1993, 'Rock', ['Dolores se llamaba Lola']],
+    ['Robe', 'Destrozares, canciones para el final de los tiempos', 2016, 'Rock', ['Nana cruel']],
   ];
   const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
-  const songs = []; let n = 0;
-  for (const [artist, album, year, titles] of DISCS) {
-    titles.forEach((title, i) => {
-      n++;
-      const id = hash(artist + album + title).padStart(8, '0').repeat(4);
-      const top = artist === 'Extremoduro' ? 40 - n : 12 - (n % 9);
-      songs.push({ id, title, artists: [artist], artist, album, albumArtist: artist, duration: 180 + (n * 37) % 160, img: false, it: '',
-        year, track: i + 1, disc: 1, genres: [artist === 'Extremoduro' || artist === 'Marea' || artist === 'Platero y Tú' ? 'Rock' : 'Rock español'],
-        added: new Date(Date.now() - n * 36e5 * 9).toISOString(), fav: n % 4 === 0, plays: Math.max(0, top),
-        lastPlayed: n % 2 ? new Date(Date.now() - n * 6e5).toISOString() : null, lyrics: false });
-    });
-  }
+  const songs = [];
+  for (const [artist, album, year, genre, titles] of DISCS) titles.forEach((title, i) => songs.push({
+    id: hash(artist + album + title).padStart(8, '0').repeat(4), title, artists: [artist], artist, album, albumArtist: artist,
+    duration: 170 + (title.length * 23) % 170, img: false, it: '', year, track: i + 1, disc: 1, genres: [genre],
+    fav: false, plays: 0, lastPlayed: null, added: '', lyrics: false }));
+  // orden «vivido»: Extremoduro dos de cada tres, los demás intercalados
+  const ext = songs.filter(s => s.artist === 'Extremoduro'), rest = songs.filter(s => s.artist !== 'Extremoduro');
+  const mixed = []; for (let i = 0, j = 0; i < ext.length || j < rest.length;) { if (i < ext.length) mixed.push(ext[i++]); if (j < rest.length) mixed.push(rest[j++]); if (i < ext.length && mixed.length % 3 === 2) mixed.push(ext[i++]); }
+  mixed.forEach((s, k) => {
+    s.lastPlayed = k < 26 ? new Date(Date.now() - k * 7e5).toISOString() : null;
+    s.plays = s.artist === 'Extremoduro' ? 60 - k : Math.max(1, 24 - k);
+    s.fav = k % 4 === 0;
+  });
+  // añadidas: los discos más recientes primero, alternando grupos
+  [...rest.slice().reverse(), ...ext].sort((x, y) => (x.title.length % 5) - (y.title.length % 5)).forEach((s, k) => { s.added = new Date(Date.now() - k * 36e5 * 7).toISOString(); });
   const covers = new Map();
   function cover(id, size) {   // portada genérica, el tono según el álbum (como en la app)
     const s = songs.find(x => x.id === id), k = (s ? s.album : id) + size;
@@ -48,7 +55,7 @@
     const u = c.toDataURL('image/jpeg', .9); covers.set(k, u); return u;
   }
   const PL = [{ id: 'pl1', name: 'Carretera', count: 12, img: false }, { id: 'pl2', name: 'Rock del bueno', count: 24, img: false }, { id: 'pl3', name: 'Para correr', count: 18, img: false }];
-  const play = songs.filter(s => s.artist === 'Extremoduro');
+  const play = mixed;   // la cola: empieza por Extremoduro y sigue con el resto
   if (P.has('player')) try {
     localStorage.setItem('vinilo:state', JSON.stringify({ ids: play.map(s => s.id), idx: 0, pos: 74, shuffle: false, repeat: 'off', orig: null }));
   } catch { /* */ }
