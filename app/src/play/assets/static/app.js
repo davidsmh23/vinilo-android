@@ -488,8 +488,12 @@ function markNowPlaying(root = STACK_EL) {
 /* capas superpuestas (reproductor, hojas) con «atrás» del sistema */
 const overlays = [];
 let afterPop = null;
-function pushOverlay(name, close) { overlays.push({ name, close }); history.pushState({ overlay: name }, ''); }
+let skipPop = 0;   // «atrás» que ya hemos atendido nosotros (cerrar una capa al momento)
+// si hay un «atrás» nuestro aún en camino, la entrada nueva se añade cuando llegue (si no, se la comería)
+let pendingPush = 0;
+function pushOverlay(name, close) { overlays.push({ name, close }); if (skipPop) pendingPush++; else history.pushState({ overlay: name }, ''); }
 window.addEventListener('popstate', () => {
+  if (skipPop) { if (!--skipPop) for (; pendingPush; pendingPush--) history.pushState({ overlay: 'x' }, ''); return; }
   if (afterPop) {   // cerrar varias capas de golpe y navegar después
     const fn = afterPop; afterPop = null;
     while (overlays.length) overlays.pop().close(true);
@@ -497,7 +501,12 @@ window.addEventListener('popstate', () => {
   }
   const o = overlays.pop(); if (o) o.close(true);
 });
-function popOverlay(name) { if (overlays.length && overlays[overlays.length - 1].name === name) history.back(); }
+// cierra la capa YA (sin esperar a que el WebView procese el «atrás», que en Android tarda) y luego retira su entrada del historial
+function popOverlay(name) {
+  if (!overlays.length || overlays[overlays.length - 1].name !== name) return;
+  overlays.pop().close(true);
+  skipPop++; history.back();
+}
 function closeOverlaysThen(fn) {
   if (!overlays.length) return fn();
   afterPop = fn; history.go(-overlays.length);
