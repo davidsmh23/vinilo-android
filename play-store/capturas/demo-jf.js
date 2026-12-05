@@ -26,15 +26,16 @@
   const songs = [];
   for (const [artist, album, year, genre, titles] of DISCS) titles.forEach((title, i) => songs.push({
     id: hash(artist + album + title).padStart(8, '0').repeat(4), title, artists: [artist], artist, album, albumArtist: artist,
-    duration: 170 + (title.length * 23) % 170, img: false, it: '', year, track: i + 1, disc: 1, genres: [genre],
+    duration: 170 + (title.length * 23) % 170, img: false, it: '', year, track: i + 1, disc: 1,
+    genres: artist === 'Extremoduro' ? ['Rock', 'Rock urbano', 'Rock en español'] : [genre, 'Rock en español'],
     fav: false, plays: 0, lastPlayed: null, added: '', lyrics: false }));
   // orden «vivido»: Extremoduro dos de cada tres, los demás intercalados
   const ext = songs.filter(s => s.artist === 'Extremoduro'), rest = songs.filter(s => s.artist !== 'Extremoduro');
   const mixed = []; for (let i = 0, j = 0; i < ext.length || j < rest.length;) { if (i < ext.length) mixed.push(ext[i++]); if (j < rest.length) mixed.push(rest[j++]); if (i < ext.length && mixed.length % 3 === 2) mixed.push(ext[i++]); }
   mixed.forEach((s, k) => {
-    s.lastPlayed = k < 26 ? new Date(Date.now() - k * 7e5).toISOString() : null;
-    s.plays = s.artist === 'Extremoduro' ? 60 - k : Math.max(1, 24 - k);
-    s.fav = k % 4 === 0;
+    s.lastPlayed = k < 18 ? new Date(Date.now() - k * 7e5).toISOString() : null;
+    s.plays = k >= 18 ? 0 : s.artist === 'Extremoduro' ? 60 - k : Math.max(1, 24 - k);   // las últimas, sin escuchar (Descubrimiento)
+    s.fav = k % 3 === 0;
   });
   // añadidas: los discos más recientes primero, alternando grupos
   [...rest.slice().reverse(), ...ext].sort((x, y) => (x.title.length % 5) - (y.title.length % 5)).forEach((s, k) => { s.added = new Date(Date.now() - k * 36e5 * 7).toISOString(); });
