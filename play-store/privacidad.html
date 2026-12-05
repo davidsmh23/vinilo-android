@@ -46,6 +46,9 @@
 <h2>3. Música de tu dispositivo</h2>
 <p>Si lo activas (al conectar o en <i>Perfil → Música del dispositivo</i>), la app pide permiso para leer los archivos de audio del móvil y los muestra junto a tu biblioteca. Los archivos, sus datos (título, artista, álbum, carátula) y las carpetas que elijas <b>se leen y se quedan en tu dispositivo</b>: no se envían al desarrollador ni a tu servidor. Los favoritos, reproducciones y playlists de esa música se guardan también solo en el móvil. Puedes retirar el permiso en los ajustes de Android cuando quieras.</p>
 
+<h2>3 ter. Buscar coincidencias al editar una canción (Deezer)</h2>
+<p>Si editas los datos de una canción y pulsas «Buscar coincidencias», la app envía el título y el artista que hayas escrito a la API pública de <a href="https://www.deezer.com" rel="noopener">Deezer</a> para proponerte resultados, y descarga la carátula que elijas para guardarla en tu servidor. No se envía ningún dato que te identifique (más allá de la dirección IP).</p>
+
 <h2>3 bis. Letras de canciones (LRCLIB)</h2>
 <p>Si tu servidor no tiene la letra de una canción, la app la busca en el servicio público <a href="https://lrclib.net" rel="noopener">LRCLIB</a>. Para ello envía el título, el artista, el álbum y la duración de la canción. No se envía ningún dato que te identifique (más allá de la dirección IP, que cualquier petición por Internet revela).</p>
 
@@ -76,6 +79,7 @@
   <tr><th>Dato</th><th>Dónde va</th><th>Para qué</th></tr>
   <tr><td>Dirección del servidor, usuario y token de Jellyfin</td><td>Solo tu dispositivo y tu servidor</td><td>Funcionamiento de la app</td></tr>
   <tr><td>Archivos de música del dispositivo y sus datos</td><td>Solo tu dispositivo</td><td>Mostrar y reproducir tu música local</td></tr>
+  <tr><td>Título y artista al buscar coincidencias</td><td>Deezer (solo si lo pides)</td><td>Proponer datos y carátula al editar</td></tr>
   <tr><td>Título, artista, álbum y duración de una canción</td><td>LRCLIB, si tu servidor no tiene la letra</td><td>Mostrar la letra</td></tr>
   <tr><td>ID de publicidad, IP, ubicación aproximada, datos del dispositivo e interacciones con anuncios</td><td>Google AdMob</td><td>Anuncios, medición y prevención del fraude</td></tr>
   <tr><td>Compras</td><td>Google Play</td><td>Procesar el pago y recordar «Quitar anuncios»</td></tr>

@@ -364,6 +364,31 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String localSongs(String folders) { return ours() ? LocalMusic.songs(MainActivity.this, folders) : "[]"; }
         @JavascriptInterface public String localSig(String folders) { return ours() ? LocalMusic.sig(MainActivity.this, folders) : ""; }
 
+        // ---- búsqueda de datos de canciones (Deezer no deja consultarse desde una web: CORS). Asíncrono: la
+        //      respuesta llega a window.__http(id, ok, texto|base64). Solo a los dominios de Deezer.
+        @JavascriptInterface public void httpGet(int id, String url, boolean binary) {
+            if (!ours()) return;
+            new Thread(() -> {
+                String out; boolean ok = false;
+                try {
+                    Uri u = Uri.parse(url);
+                    String host = u.getHost() == null ? "" : u.getHost();
+                    boolean allowed = "https".equals(u.getScheme()) && (binary ? host.endsWith(".dzcdn.net") : host.equals("api.deezer.com"));
+                    if (!allowed) throw new SecurityException("host no permitido");
+                    java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    h.setConnectTimeout(8000); h.setReadTimeout(15000);
+                    h.setRequestProperty("User-Agent", "JellyMusic-Android");
+                    try (java.io.InputStream in = h.getInputStream(); java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream()) {
+                        byte[] buf = new byte[16384]; int n, total = 0;
+                        while ((n = in.read(buf)) > 0) { bo.write(buf, 0, n); total += n; if (total > 8 * 1024 * 1024) throw new java.io.IOException("demasiado grande"); }
+                        out = binary ? android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP) : bo.toString("UTF-8");
+                        ok = h.getResponseCode() < 400;
+                    }
+                } catch (Exception e) { out = String.valueOf(e.getMessage()); }
+                pushToWeb("window.__http&&window.__http(" + id + "," + ok + "," + JSONObject.quote(out) + ")");
+            }).start();
+        }
+
         // ---- servidor Jellyfin del usuario y tienda (solo hacen algo en la versión de Google Play)
         @JavascriptInterface public void setServer(String server, String userId, String token) { if (ours()) Flavor.setServer(MainActivity.this, server, userId, token); }
         @JavascriptInterface public String storeState() { return ours() ? Flavor.storeState() : "{}"; }

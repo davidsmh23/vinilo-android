@@ -63,7 +63,7 @@
   window.JFB = {
     session: P.has('connect') ? null : { server: 'https://musica.ejemplo.com', token: 'x', userId: 'u', userName: 'Alex', serverName: 'Casa' },
     async api(path) {
-      if (path.startsWith('/api/me')) return { name: 'Alex', avatar: false };
+      if (path.startsWith('/api/me')) return { name: 'Alex', avatar: false, admin: true };
       if (path.startsWith('/api/library/sig')) return { sig: 'demo', busy: false };
       if (path.startsWith('/api/library')) return window.LOCAL.group(songs.map(s => ({ ...s, art: true })));
       if (path === '/api/playlists') return PL;
@@ -72,8 +72,31 @@
     },
     img: (id, size) => cover(id, size), realImg: (id, size) => cover(id, size), stream: () => '', avatar: () => '',
     showConnect() { window.__realConnect?.(); }, logout() {},
+    canEdit: () => true,
+    async suggest() {   // coincidencias de ejemplo (en la app vienen de Deezer)
+      return [['Entre dos tierras', 'Senderos de traición'], ['Entre dos tierras', 'Rarezas'], ['Entre dos tierras (En directo)', 'Tour 2007'], ['Entre dos tierras', 'Grandes éxitos']]
+        .map(([title, album]) => ({ title, artist: 'Héroes del Silencio', album, cover: cover(hash(album), 200) }));
+    },
   };
   // en el navegador no suena nada: para la captura, el reproductor se muestra «sonando»
   if (P.has('player')) setTimeout(() => { document.querySelector('.player')?.classList.remove('paused'); const b = document.getElementById('pl-play'); if (b && typeof I === 'function') b.innerHTML = I('pause'); }, 2600);
+  // escenas para las capturas
+  const scene = P.get('scene');
+  if (scene === 'account') {
+    try { localStorage.setItem('jm:local', JSON.stringify({ on: true, folders: ['Music/'] })); } catch { /* */ }
+    setTimeout(() => document.querySelector('.page:not(.off) [data-account]')?.click(), 2600);
+  }
+  if (scene === 'reorder') setTimeout(() => {
+    const rows = [...document.querySelectorAll('.page:not(.off) .list .row-wrap')];
+    const w = rows[2]; if (!w) return;
+    // la canción «levantada» a medio arrastrar (sin transiciones: la captura no espera a las animaciones)
+    w.classList.add('dragging'); w.style.transition = 'none'; w.style.transform = 'translateY(-30px) scale(1.03)'; w.style.position = 'relative'; w.style.zIndex = 5;
+    const tt = document.getElementById('toast'); if (tt) tt.style.transition = 'none';
+    if (typeof toast === 'function') toast('Orden guardado en el servidor', 'check', 99999);
+  }, 2800);
+  if (scene === 'edit') setTimeout(() => {
+    const s = songs.find(x => x.title === 'Entre dos tierras');
+    if (typeof editSong === 'function' && s) { editSong(window.__libSong(s.id)); setTimeout(() => document.querySelector('#sheet [data-a="suggest"]')?.click(), 400); }
+  }, 2600);
   if (P.get('mode')) setTimeout(() => document.getElementById(P.get('mode') === 'queue' ? 'pl-queue' : 'pl-lyrics')?.click(), 2200);
 })();

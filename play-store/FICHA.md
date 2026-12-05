@@ -41,7 +41,8 @@ UN REPRODUCTOR CUIDADO
 
 TU BIBLIOTECA, ORDENADA
 • Artistas, álbumes, canciones, géneros y favoritos, con búsqueda instantánea.
-• Crea, renombra, reordena y borra listas de reproducción.
+• Crea, renombra y borra listas de reproducción; mantén pulsada una canción para moverla y el orden se guarda en tu servidor.
+• Corrige el título, el artista, el álbum y la carátula: busca coincidencias y aplícalas con un toque (Jellyfin, cuentas de administrador).
 • Tema claro, oscuro o automático.
 
 WIDGETS
@@ -58,7 +59,7 @@ Para escuchar en streaming necesitas un servidor Jellyfin o Navidrome propio (o 
 
 - Icono 512×512: `graficos/icono-512.png`
 - Gráfico destacado 1024×500: `graficos/grafico-destacado-1024x500.png`
-- Capturas de teléfono 1080×1920 listas en `capturas/` (súbelas en este orden): `1-inicio`, `2-reproductor`, `3-cola`, `4-biblioteca`, `5-conectar`, `6-inicio-oscuro`. Hechas con la interfaz real y una biblioteca de ejemplo (`capturas/demo-jf.js`): solo títulos de canciones y las portadas genéricas de la app, sin carátulas ni letras con derechos de autor.
+- Capturas de teléfono 1080×1920 listas en `capturas/` (súbelas en este orden): `1-presentacion`, `2-reproductor`, `3-servidor-y-movil`, `4-reordenar`, `5-editar`, `6-inicio`. Hechas con la interfaz real y una biblioteca de ejemplo (`capturas/demo-jf.js`): solo títulos de canciones y las portadas genéricas de la app, sin carátulas ni letras con derechos de autor.
 
 ## English (en-US), opcional
 

@@ -843,7 +843,7 @@ function songMenu(s, ctx = {}) {
     item('queue', 'playLast', 'Reproducir al final') +
     item('pl', 'playlist', 'Añadir a una playlist…') +
     item('fav', s.fav ? 'heartF' : 'heart', s.fav ? 'Quitar de Favoritos' : 'Añadir a Favoritos') +
-    (s.tdId ? item('edit', 'edit', 'Editar información') : '') +
+    (canEditSong(s) ? item('edit', 'edit', 'Editar información') : '') +
     (al ? item('album', 'album', 'Ir al álbum', `<span class="meta">${esc(al.name)}</span>`) : '') +
     artists.map((a, k) => item('artist:' + k, 'artist', 'Ir al artista', `<span class="meta">${esc(a.name)}</span>`)).join('') +
     (ctx.queueIndex != null && ctx.queueIndex !== P.idx ? item('delq', 'x', 'Quitar de la cola') : '') +
@@ -884,6 +884,8 @@ async function confirmJellyfin(s, body, coverChanged, oldIt) {
     return;
   }
 }
+const canEditSong = s => !s.local && (s.tdId || (JFMODE && JFB.canEdit?.()));
+const artUrl = u => JFMODE ? u : tdArt(u);   // en Play, la carátula de Deezer se ve directamente
 function editSong(s) {
   let coverData = null, coverUrl = null;
   const cur = img(s.id, 400);
@@ -903,8 +905,9 @@ function editSong(s) {
     if (a === 'suggest') {
       const box = $('#ed-sugg'); box.innerHTML = '<div class="spinner" style="margin:18px auto"></div>';
       try {
-        const res = await api('/api/tapedeck/library/suggest', { method: 'POST', body: { title: f.title.value, artist: f.artist.value, album: f.album.value } });
-        box.innerHTML = res.length ? res.map((r, i) => `<button type="button" class="item sugg" data-a="pick:${i}">${r.cover ? `<img src="${tdArt(r.cover)}" alt="">` : `<span class="ph">${I('music')}</span>`}<span class="grow"><b>${esc(r.title)}</b><small>${esc(r.artist)}${r.album ? ' · ' + esc(r.album) : ''}</small></span></button>`).join('')
+        const q = { title: f.title.value, artist: f.artist.value, album: f.album.value };
+        const res = s.tdId ? await api('/api/tapedeck/library/suggest', { method: 'POST', body: q }) : await JFB.suggest(q);
+        box.innerHTML = res.length ? res.map((r, i) => `<button type="button" class="item sugg" data-a="pick:${i}">${r.cover ? `<img src="${artUrl(r.cover)}" alt="">` : `<span class="ph">${I('music')}</span>`}<span class="grow"><b>${esc(r.title)}</b><small>${esc(r.artist)}${r.album ? ' · ' + esc(r.album) : ''}</small></span></button>`).join('')
           : '<div class="footnote" style="text-align:center">Sin coincidencias</div>';
         box._res = res;
       } catch (e) { box.innerHTML = `<div class="footnote">${esc(e.message)}</div>`; }
@@ -913,7 +916,7 @@ function editSong(s) {
     if (a.startsWith('pick:')) {
       const r = $('#ed-sugg')._res[+a.slice(5)];
       f.title.value = r.title; f.artist.value = r.artist; f.album.value = r.album;
-      if (r.cover) { coverUrl = r.cover; coverData = null; setCover(tdArt(r.cover)); }
+      if (r.cover) { coverUrl = r.cover; coverData = null; setCover(artUrl(r.cover)); }
       toast('Datos aplicados: pulsa Guardar', 'check'); return;
     }
     if (a !== 'submit') return;
@@ -922,11 +925,12 @@ function editSong(s) {
     if (coverData) body.cover_data = coverData; else if (coverUrl) body.cover_url = coverUrl;
     const btn = f.querySelector('.strong'); btn.disabled = true; btn.textContent = 'Guardando…';
     try {
-      const r = await api(`/api/tapedeck/library/${s.tdId}/update`, { method: 'POST', body });
+      const r = s.tdId ? await api(`/api/tapedeck/library/${s.tdId}/update`, { method: 'POST', body })
+        : (await JFB.updateMeta(s.id, body, coverData ? { data: coverData } : coverUrl ? { url: coverUrl } : null), {});
       const oldIt = s.it, coverChanged = !!(coverData || coverUrl);
       Object.assign(s, body, { artists: body.artist.split(/\s*,\s*/), _q: norm(`${body.title} ${body.artist} ${body.album}`) });
       if (coverData) IMGV[s.id] = 'data:image/jpeg;base64,' + coverData;
-      else if (coverUrl) IMGV[s.id] = tdArt(coverUrl);
+      else if (coverUrl) IMGV[s.id] = artUrl(coverUrl);
       closeSheet();
       toast(r.warning ? 'Guardada (Jellyfin la actualizará en un momento)' : 'Canción actualizada', 'check', 2800);
       refreshSongEverywhere(s);
@@ -1557,6 +1561,7 @@ async function vPlaylist(id, _b, view) {
             // Jellyfin vuelve a crear las entradas al reordenar: se refrescan sus ids (para «Quitar de esta playlist»)
             const fresh = await api(`/api/playlists/${id}`);
             if (fresh.items.length === items.length) fresh.items.forEach((it, k) => { if (items[k].id === it.id) items[k].entryId = it.entryId; });
+            toast(LOCALONLY ? 'Orden guardado' : 'Orden guardado en el servidor', 'check', 1800);
           } catch (e) { toast(e.message, 'alert'); rerender(view); }
         },
         onPlay: i => playList(items, i),
@@ -1920,7 +1925,7 @@ if (START_PLAYER) history.replaceState(null, '', location.pathname + location.ha
   setTimeout(checkLibrary, 8000);
   libReady = loadLibrary().catch(e => { const view = topPage()?.body || document.body; view.innerHTML = `<div class="empty" style="margin-top:20vh">${I('alert')}<b>No se pudo cargar la biblioteca</b>${esc(e.message)}<br><br><button class="btn solid" id="retry-lib">Reintentar</button></div>`; $('#retry-lib')?.addEventListener('click', () => location.reload()); throw e; });
   api('/api/me').then(me => {
-    ME = me; $$('[data-account]').forEach(b => { b.innerHTML = avatarInner(); });
+    ME = me; window.__me = me; $$('[data-account]').forEach(b => { b.innerHTML = avatarInner(); });
     let local = null; try { local = localStorage.getItem('vinilo:theme'); } catch { /* */ }
     if (me.theme && !local && me.theme !== document.documentElement.dataset.theme) applyTheme(me.theme, false);
   }).catch(() => {});
