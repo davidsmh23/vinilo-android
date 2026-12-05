@@ -78,6 +78,7 @@ JellyMusic needs a Jellyfin music server. Use the public Jellyfin demo server (t
 | Información y rendimiento de apps | Registros de fallos; Diagnósticos; Otros datos de rendimiento | Analíticas; Prevención del fraude |
 | Dispositivo u otros IDs | Dispositivo u otros IDs | Publicidad o marketing; Prevención del fraude, seguridad y cumplimiento |
 
+La música del dispositivo (permiso `READ_MEDIA_AUDIO`) tampoco se declara: se lee y se queda en el móvil. Ese permiso no necesita formulario propio en Play Console (solo fotos/vídeos lo necesitan).
 No declares los datos de Jellyfin (servidor, usuario, token, lo que escuchas): van del móvil **al servidor que elige el usuario**, no al desarrollador; tampoco las compras (las procesa Google Play).
 
 ### Permisos de servicio en primer plano

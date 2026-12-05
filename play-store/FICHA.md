@@ -21,6 +21,8 @@ JellyMusic es un reproductor de música rápido y bonito para tu propia bibliote
 
 CONECTA EN SEGUNDOS
 • Escribe la dirección de tu servidor e inicia sesión con tu usuario, o usa Quick Connect con un código.
+• ¿Sin servidor? Usa solo la música de tu móvil, con el mismo reproductor.
+• Con servidor, puedes sumar también la música del dispositivo: todo junto en una sola biblioteca.
 • Funciona en casa (http://192.168.x.x:8096) y desde fuera con tu dominio.
 • La app habla directamente con tu servidor: nada pasa por servidores de terceros.
 
@@ -48,14 +50,14 @@ GRATIS, CON UN BANNER DISCRETO
 • JellyMusic es gratis y muestra un pequeño anuncio que nunca aparece en la pantalla de reproducción.
 • Quita los anuncios para siempre con un único pago.
 
-Necesitas un servidor Jellyfin propio (o el de alguien que te dé acceso). JellyMusic es una app independiente: no está afiliada a Jellyfin ni la respalda el proyecto Jellyfin.
+Para escuchar en streaming necesitas un servidor Jellyfin propio (o el de alguien que te dé acceso); sin él, JellyMusic reproduce la música guardada en tu móvil. JellyMusic es una app independiente: no está afiliada a Jellyfin ni la respalda el proyecto Jellyfin.
 ```
 
 ## Gráficos (en `graficos/`)
 
 - Icono 512×512: `graficos/icono-512.png`
 - Gráfico destacado 1024×500: `graficos/grafico-destacado-1024x500.png`
-- Capturas de teléfono (mín. 2, recomendadas 4–8, 9:16, 1080×1920 o más): hazlas en el móvil con la versión de Play. Propuesta: Inicio, Reproductor, Letras, Cola, Biblioteca, Lista de reproducción, Conectar servidor, Widgets.
+- Capturas de teléfono 1080×1920 listas en `capturas/` (súbelas en este orden): `1-inicio`, `2-reproductor`, `3-cola`, `4-biblioteca`, `5-conectar`, `6-inicio-oscuro`. Hechas con la interfaz real y una biblioteca de ejemplo (`capturas/demo-jf.js`): solo títulos de canciones y las portadas genéricas de la app, sin carátulas ni letras con derechos de autor.
 
 ## English (en-US), opcional
 

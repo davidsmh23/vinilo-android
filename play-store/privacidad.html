@@ -43,7 +43,10 @@
 <p>La app pide a tu servidor tu biblioteca, carátulas, letras, listas de reproducción y audio, y le comunica lo que escuchas (reproducciones y favoritos), igual que cualquier otra app de Jellyfin. Esa información va <b>directamente de tu dispositivo a tu servidor</b> y no pasa por ningún servidor del desarrollador. Lo que tu servidor haga con ella depende de quien lo administre.</p>
 <p>Al desconectar el servidor desde la app, o al desinstalarla, estos datos se borran del dispositivo.</p>
 
-<h2>3. Letras de canciones (LRCLIB)</h2>
+<h2>3. Música de tu dispositivo</h2>
+<p>Si lo activas (al conectar o en <i>Perfil → Música del dispositivo</i>), la app pide permiso para leer los archivos de audio del móvil y los muestra junto a tu biblioteca. Los archivos, sus datos (título, artista, álbum, carátula) y las carpetas que elijas <b>se leen y se quedan en tu dispositivo</b>: no se envían al desarrollador ni a tu servidor. Los favoritos, reproducciones y playlists de esa música se guardan también solo en el móvil. Puedes retirar el permiso en los ajustes de Android cuando quieras.</p>
+
+<h2>3 bis. Letras de canciones (LRCLIB)</h2>
 <p>Si tu servidor no tiene la letra de una canción, la app la busca en el servicio público <a href="https://lrclib.net" rel="noopener">LRCLIB</a>. Para ello envía el título, el artista, el álbum y la duración de la canción. No se envía ningún dato que te identifique (más allá de la dirección IP, que cualquier petición por Internet revela).</p>
 
 <h2>4. Anuncios (Google AdMob)</h2>
@@ -72,6 +75,7 @@
 <table>
   <tr><th>Dato</th><th>Dónde va</th><th>Para qué</th></tr>
   <tr><td>Dirección del servidor, usuario y token de Jellyfin</td><td>Solo tu dispositivo y tu servidor</td><td>Funcionamiento de la app</td></tr>
+  <tr><td>Archivos de música del dispositivo y sus datos</td><td>Solo tu dispositivo</td><td>Mostrar y reproducir tu música local</td></tr>
   <tr><td>Título, artista, álbum y duración de una canción</td><td>LRCLIB, si tu servidor no tiene la letra</td><td>Mostrar la letra</td></tr>
   <tr><td>ID de publicidad, IP, ubicación aproximada, datos del dispositivo e interacciones con anuncios</td><td>Google AdMob</td><td>Anuncios, medición y prevención del fraude</td></tr>
   <tr><td>Compras</td><td>Google Play</td><td>Procesar el pago y recordar «Quitar anuncios»</td></tr>
@@ -92,6 +96,7 @@
 <p><b>Summary:</b> JellyMusic connects directly to the Jellyfin server you choose. The developer runs no servers for this app and never receives your music, credentials or listening data. The free version shows Google AdMob ads, which may use device data depending on your consent. Buying “Remove ads” stops ads from being shown or requested.</p>
 <ul>
   <li><b>Server data:</b> your server address, username and session token are stored only on your device and sent only to your server. Your password is not stored.</li>
+  <li><b>Device music:</b> if you enable it, the app reads the audio files on your phone (with your permission) and shows them with your library. They never leave your device.</li>
   <li><b>Lyrics:</b> if your server has no lyrics for a song, its title, artist, album and duration are sent to the public LRCLIB service.</li>
   <li><b>Ads:</b> Google AdMob may collect your advertising ID, IP address and approximate location, device information, ad interactions and diagnostics, for advertising, measurement and fraud prevention. In the EEA, UK and Switzerland the app asks for consent through Google’s consent platform; you can change it in <i>Profile → Ad privacy</i>. See <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">how Google uses information from apps</a>.</li>
   <li><b>Purchases:</b> processed by Google Play; the developer never receives payment details.</li>
