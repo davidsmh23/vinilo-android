@@ -977,7 +977,7 @@ const queueNav = fn => (busy = busy.then(fn).catch(e => console.error(e)));
 
 function renderNav() {
   const html = TABS.map(t => `<a class="tab" href="${t.root}" data-tab="${t.id}">${I(t.icon)}<span>${t.label}</span></a>`).join('');
-  $('#tabs').innerHTML = `<div class="tabs-in" id="tabs-in"><span class="tab-ind" id="tab-ind"></span>${html}</div>`;
+  $('#tabs').innerHTML = `<i class="gl gl-x" aria-hidden="true"></i><i class="gl gl-c" aria-hidden="true"></i><div class="tabs-in" id="tabs-in"><span class="tab-ind" id="tab-ind"></span>${html}</div>`;
   $('#rail-nav').innerHTML = html + `<a class="tab" href="#/search" data-tab="search">${I('search')}<span>Buscar</span></a>`;
   $('#search-orb').innerHTML = I('search');
   // con el dock recogido, tocar la pestaña (el círculo) lo despliega en vez de navegar

@@ -156,6 +156,18 @@ body.has-mini .page { padding-bottom: calc(var(--tab-h) + 66px + var(--sabx) + 4
 }
 .dock .glass { box-shadow: inset 0 0 0 .5px var(--glass-line); }
 .tabbar, .mini, .search-orb { contain: layout paint style; will-change: clip-path, translate; }
+/* El cristal va en dos capas FIJAS por pieza (desplegada .gl-x y recogida .gl-c) que se funden: en el WebView
+   de Android clip-path no recorta el backdrop-filter y el cristal grande se quedaba a la vista («burbuja»). */
+.gl { position: absolute; z-index: -1; pointer-events: none; background: var(--glass);
+  backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: inset 0 0 0 .5px var(--glass-line); transition: opacity .28s, transform var(--dk); }
+.tabbar > .gl-x { inset: 0; border-radius: 31px; transform-origin: 0 100%; }
+.tabbar > .gl-c { left: 0; bottom: 0; width: var(--min); height: var(--min); border-radius: 50%; opacity: 0; }
+.mini > .gl-x { inset: 0; border-radius: 29px; }
+.mini > .gl-c { top: 3px; bottom: 3px; left: var(--d); right: var(--d); border-radius: 26px; opacity: 0; }
+.dock.min .gl-x { opacity: 0; transform: scale(.85, .9); }
+.dock.min .tabbar > .gl-x { transform: scale(.4, .85); }
+.dock.min .gl-c { opacity: 1; }
 
 /* sombras (debajo del cristal); solo cambian transform/opacity */
 .dsh { position: absolute; z-index: -1; pointer-events: none !important; border-radius: 31px; box-shadow: 0 4px 18px rgba(0, 0, 0, .12);
@@ -545,6 +557,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   .dock { left: 240px; display: flex; flex-direction: column; align-items: center; }
   .tabbar, .search-orb, .dsh { display: none; }
   .dock.min .mini { translate: none; clip-path: inset(0 0 0 0 round 29px); }
+  .dock.min .mini > .gl-x { opacity: 1; transform: none; } .dock.min .mini > .gl-c { opacity: 0; }
   .dock.min .mini-art, .dock.min .mini-text, .dock.min #mini-play { translate: none; scale: none; clip-path: none; }
   .dock.min #mini-next { opacity: 1; scale: none; pointer-events: auto; }
   .dock { height: 100px; }
