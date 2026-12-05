@@ -45,7 +45,7 @@ public class PlaybackService extends MediaSessionService {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String reportedKey = "";
     private static PlaybackService instance;
-    private String widgetKey = "";
+    private String widgetKey = "", widgetArt = "";
 
     // ---------------------------------------------------------------- temporizador de apagado
     private long sleepAtMs = 0;
@@ -181,14 +181,15 @@ public class PlaybackService extends MediaSessionService {
         String id = cur == null ? "" : cur.mediaId;
         String title = cur == null ? null : String.valueOf(cur.mediaMetadata.title);
         String artist = cur == null ? null : String.valueOf(cur.mediaMetadata.artist);
-        String key = id + "|" + playing + "|" + title;
+        // la carátula se identifica por su URL (lleva la huella de Jellyfin): si editas la portada, cambia y se vuelve a bajar
+        String art = cur == null || cur.mediaMetadata.artworkUri == null ? "" : cur.mediaMetadata.artworkUri.toString();
+        String key = id + "|" + playing + "|" + title + "|" + artist + "|" + art;
         if (key.equals(widgetKey)) return;
-        boolean newSong = !widgetKey.startsWith(id + "|");
-        widgetKey = key;
-        Widgets.save(this, title, artist, playing, id);
+        boolean newArt = !art.equals(widgetArt);
+        widgetKey = key; widgetArt = art;
+        Widgets.save(this, title, artist, playing, art);
         Widgets.refreshAll(this);
-        if (newSong && cur != null && cur.mediaMetadata.artworkUri != null)
-            Widgets.fetchArt(this, cur.mediaMetadata.artworkUri.toString(), id, () -> Widgets.refreshAll(this));
+        if (newArt && !art.isEmpty()) Widgets.fetchArt(this, art, art, () -> Widgets.refreshAll(this));
     }
 
     @Nullable
@@ -209,7 +210,7 @@ public class PlaybackService extends MediaSessionService {
         instance = null;
         if (player != null) {
             MediaItem cur = player.getCurrentMediaItem();
-            if (cur != null) Widgets.save(this, String.valueOf(cur.mediaMetadata.title), String.valueOf(cur.mediaMetadata.artist), false, cur.mediaId);
+            if (cur != null) Widgets.save(this, String.valueOf(cur.mediaMetadata.title), String.valueOf(cur.mediaMetadata.artist), false, widgetArt);
         }
         if (session != null) { session.release(); session = null; }
         if (player != null) { player.release(); player = null; }

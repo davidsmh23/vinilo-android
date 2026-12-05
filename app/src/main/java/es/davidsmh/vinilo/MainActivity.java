@@ -283,6 +283,19 @@ public class MainActivity extends Activity {
             withController(() -> controller.addMediaItems(Math.max(0, Math.min(at, controller.getMediaItemCount())), items));
         }
 
+        /** Datos nuevos de una canción de la cola (editada): se sustituyen sin cortar la reproducción. */
+        @JavascriptInterface
+        public void updateItem(String json, int index) {
+            if (!ours()) return;
+            final List<MediaItem> items = parseItems("[" + json + "]");
+            if (items.isEmpty()) return;
+            withController(() -> {
+                if (index < 0 || index >= controller.getMediaItemCount()) return;
+                if (!controller.getMediaItemAt(index).mediaId.equals(items.get(0).mediaId)) return;
+                controller.replaceMediaItem(index, items.get(0));
+            });
+        }
+
         @JavascriptInterface
         public void setRepeat(String mode) {
             if (!ours()) return;
