@@ -1,6 +1,6 @@
 # Compila en GitHub Actions (nunca en la Pi).
-#  - home → Raspy-Music.apk (APK de GitHub; tag v* = Release pública, la app avisa sola de la versión nueva)
-#  - play → Raspy-Music-play.aab (para subir a Google Play) + APK de prueba firmada con la clave de subida
+#  - home → JellyMusic.apk (APK de GitHub; tag v* = Release pública, la app avisa sola de la versión nueva)
+#  - play → JellyMusic-play.aab (para subir a Google Play) + APK de prueba firmada con la clave de subida
 # workflow_dispatch = solo comprobar que compila (artefactos).
 name: Build
 
@@ -50,16 +50,16 @@ jobs:
 
       - name: Rename outputs
         run: |
-          cp app/build/outputs/apk/home/release/app-home-release.apk Raspy-Music.apk
-          cp app/build/outputs/apk/play/release/app-play-release*.apk Raspy-Music-play.apk
-          cp app/build/outputs/bundle/playRelease/app-play-release.aab Raspy-Music-play.aab
+          cp app/build/outputs/apk/home/release/app-home-release.apk JellyMusic.apk
+          cp app/build/outputs/apk/play/release/app-play-release*.apk JellyMusic-play.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab JellyMusic-play.aab
 
       - uses: actions/upload-artifact@v4
-        with: { name: Raspy-Music-apk, path: Raspy-Music.apk }
+        with: { name: JellyMusic-apk, path: JellyMusic.apk }
       - uses: actions/upload-artifact@v4
-        with: { name: Raspy-Music-play, path: 'Raspy-Music-play.*' }
+        with: { name: JellyMusic-play, path: 'JellyMusic-play.*' }
 
       - name: Publish release asset
         if: startsWith(github.ref, 'refs/tags/')
-        run: gh release create "$GITHUB_REF_NAME" Raspy-Music.apk --title "Raspy Music $GITHUB_REF_NAME" --notes "APK de Android de Raspy Music (reproductor de Jellyfin + descargas de Tapedeck)." || gh release upload "$GITHUB_REF_NAME" Raspy-Music.apk --clobber
+        run: gh release create "$GITHUB_REF_NAME" JellyMusic.apk --title "JellyMusic $GITHUB_REF_NAME" --notes "APK de Android de JellyMusic (reproductor de Jellyfin + descargas de Tapedeck)." || gh release upload "$GITHUB_REF_NAME" JellyMusic.apk --clobber
         env: { GH_TOKEN: '${{ github.token }}' }

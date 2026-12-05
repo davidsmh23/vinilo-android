@@ -50,7 +50,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Variante «play» (Raspy Music en Google Play): sin servidor propio ni Pocket ID. La interfaz va dentro
+ * Variante «play» (JellyMusic en Google Play): sin servidor propio ni Pocket ID. La interfaz va dentro
  * de la APK (assets, servida en http://appassets.androidplatform.net) y habla con el Jellyfin de cada
  * usuario. Anuncios: un banner de AdMob abajo (nunca en la pantalla de reproducción), con el aviso de
  * consentimiento europeo (UMP). Compras con Google Play Billing: «remove_ads» (pago único) y propinas.
@@ -71,7 +71,7 @@ final class Flavor {
     static String startUrl(boolean openPlayer) { return WEB_ORIGIN + "/index.html" + (openPlayer ? "?player=1" : ""); }
     static boolean needsLogin() { return false; }   // la conexión con Jellyfin la hace la propia interfaz
     static boolean needsLoginScreen() { return false; }
-    static String loginTitle() { return "Raspy Music"; }
+    static String loginTitle() { return "JellyMusic"; }
     static String loginText() { return ""; }
     static String loginButton() { return ""; }
     static void login(MainActivity a) { }
@@ -125,7 +125,7 @@ final class Flavor {
 
     static Map<String, String> headersFor(Uri u) {
         if (!sameServer(u) || token.isEmpty()) return Collections.emptyMap();
-        return Collections.singletonMap("Authorization", "MediaBrowser Client=\"Raspy Music\", Device=\"Android\", DeviceId=\"raspy-service\", Version=\"1\", Token=\"" + token + "\"");
+        return Collections.singletonMap("Authorization", "MediaBrowser Client=\"JellyMusic\", Device=\"Android\", DeviceId=\"raspy-service\", Version=\"1\", Token=\"" + token + "\"");
     }
 
     /** Marca la canción como escuchada en Jellyfin (la cuenta de reproducciones del usuario). */

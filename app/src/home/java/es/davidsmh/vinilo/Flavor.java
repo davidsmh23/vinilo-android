@@ -35,7 +35,7 @@ final class Flavor {
     /** ¿Esta variante tiene pantalla de acceso nativa? */
     static boolean needsLoginScreen() { return true; }
 
-    static String loginTitle() { return "Raspy Music"; }
+    static String loginTitle() { return "JellyMusic"; }
     static String loginText() { return "Tu música de Jellyfin, y descargas con Tapedeck.\nInicia sesión con Pocket ID para continuar."; }
     static String loginButton() { return "Entrar con Pocket ID"; }
 

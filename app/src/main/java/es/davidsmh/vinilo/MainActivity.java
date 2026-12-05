@@ -60,7 +60,7 @@ import java.util.List;
 import java.util.concurrent.Executor;
 
 /**
- * Raspy Music: la interfaz es la web dentro de un WebView; el audio lo reproduce PlaybackService
+ * JellyMusic: la interfaz es la web dentro de un WebView; el audio lo reproduce PlaybackService
  * (Media3) y la web lo controla con window.ViniloNative. El servicio avisa a la web con
  * window.__viniloState({...}). Lo que cambia entre la APK de GitHub (home: vinilo.davidsmh.es tras
  * Pocket ID) y la de Google Play (play: interfaz empaquetada + Jellyfin de cada usuario, anuncios y

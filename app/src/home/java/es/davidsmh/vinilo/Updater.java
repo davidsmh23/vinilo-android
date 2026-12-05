@@ -45,7 +45,7 @@ final class Updater {
                 String tag = rel.getString("tag_name");
                 String current = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
                 if (!isNewer(tag, current)) {
-                    if (manual) a.runOnUiThread(() -> Toast.makeText(a, "Raspy Music está al día (" + current + ")", Toast.LENGTH_SHORT).show());
+                    if (manual) a.runOnUiThread(() -> Toast.makeText(a, "JellyMusic está al día (" + current + ")", Toast.LENGTH_SHORT).show());
                     return;
                 }
                 JSONArray assets = rel.getJSONArray("assets");
@@ -76,16 +76,16 @@ final class Updater {
 
     private static void download(Activity a, String url) {
         if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
-            Toast.makeText(a, "Permite instalar apps desde Raspy Music y vuelve a pulsar Actualizar", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, "Permite instalar apps desde JellyMusic y vuelve a pulsar Actualizar", Toast.LENGTH_LONG).show();
             a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
             return;
         }
         DownloadManager dm = (DownloadManager) a.getSystemService(Context.DOWNLOAD_SERVICE);
         DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url))
-                .setTitle("Raspy Music")
+                .setTitle("JellyMusic")
                 .setMimeType("application/vnd.android.package-archive")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalFilesDir(a, Environment.DIRECTORY_DOWNLOADS, "RaspyMusic-update.apk");
+                .setDestinationInExternalFilesDir(a, Environment.DIRECTORY_DOWNLOADS, "JellyMusic-update.apk");
         final long id = dm.enqueue(r);
         Toast.makeText(a, "Descargando actualización…", Toast.LENGTH_SHORT).show();
 

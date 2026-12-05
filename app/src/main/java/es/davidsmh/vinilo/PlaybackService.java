@@ -85,7 +85,7 @@ public class PlaybackService extends MediaSessionService {
         super.onCreate();
         instance = this;
         DataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setUserAgent("RaspyMusic-Android")
+                .setUserAgent("JellyMusic-Android")
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(30000)
                 .setAllowCrossProtocolRedirects(false);

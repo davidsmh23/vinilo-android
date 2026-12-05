@@ -3,7 +3,7 @@ plugins { id 'com.android.application' }
 // Dos variantes de la misma app:
 //  - home: la APK de GitHub (solo para el dueño). Web de vinilo.davidsmh.es tras Pocket ID, Tapedeck y
 //    actualizaciones propias. Mantiene el paquete de siempre para actualizar encima de la instalada.
-//  - play: Raspy Music para Google Play. Interfaz empaquetada, Jellyfin de cada usuario, AdMob y Play Billing.
+//  - play: JellyMusic para Google Play. Interfaz empaquetada, Jellyfin de cada usuario, AdMob y Play Billing.
 android {
     namespace 'es.davidsmh.vinilo'
     compileSdk 36
@@ -26,7 +26,7 @@ android {
         }
         play {
             dimension 'dist'
-            applicationId 'es.davidsmh.raspymusic'
+            applicationId 'es.davidsmh.jellymusic'
             // IDs de prueba de Google hasta tener la cuenta de AdMob (se cambian por secretos del repo)
             manifestPlaceholders = [admobAppId: System.getenv('ADMOB_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713']
             buildConfigField 'String', 'ADMOB_BANNER', '"' + (System.getenv('ADMOB_BANNER_ID') ?: 'ca-app-pub-3940256099942544/9214589741') + '"'

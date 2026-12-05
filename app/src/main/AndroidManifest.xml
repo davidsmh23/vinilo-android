@@ -9,7 +9,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Raspy Music"
+        android:label="JellyMusic"
         android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
@@ -26,23 +26,23 @@
         </activity>
 
         <!-- Widgets de la pantalla de inicio (Material You: colores del fondo de pantalla) -->
-        <receiver android:name=".Widgets$DiscWidget" android:exported="true" android:label="Raspy Music · Disco">
+        <receiver android:name=".Widgets$DiscWidget" android:exported="true" android:label="JellyMusic · Disco">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_disc" />
         </receiver>
-        <receiver android:name=".Widgets$CookieWidget" android:exported="true" android:label="Raspy Music · Galleta">
+        <receiver android:name=".Widgets$CookieWidget" android:exported="true" android:label="JellyMusic · Galleta">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cookie" />
         </receiver>
-        <receiver android:name=".Widgets$CircleWidget" android:exported="true" android:label="Raspy Music · Círculo">
+        <receiver android:name=".Widgets$CircleWidget" android:exported="true" android:label="JellyMusic · Círculo">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_circle" />
         </receiver>
-        <receiver android:name=".Widgets$SunWidget" android:exported="true" android:label="Raspy Music · Sol">
+        <receiver android:name=".Widgets$SunWidget" android:exported="true" android:label="JellyMusic · Sol">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sun" />
         </receiver>
-        <receiver android:name=".Widgets$PillWidget" android:exported="true" android:label="Raspy Music · Píldora">
+        <receiver android:name=".Widgets$PillWidget" android:exported="true" android:label="JellyMusic · Píldora">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pill" />
         </receiver>

@@ -158,7 +158,7 @@ final class Widgets {
         boolean playing = sp.getBoolean("playing", false);
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         if (layout == R.layout.widget_pill) {
-            v.setTextViewText(R.id.w_title, title != null ? title : "Raspy Music");
+            v.setTextViewText(R.id.w_title, title != null ? title : "JellyMusic");
             v.setTextViewText(R.id.w_artist, artist != null ? artist : "Toca para elegir música");
         }
         File art = new File(c.getFilesDir(), "widget_art.png");

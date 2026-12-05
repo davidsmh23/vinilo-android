@@ -18,7 +18,7 @@
         <activity
             android:name=".ShareActivity"
             android:exported="true"
-            android:label="Descargar con Raspy Music"
+            android:label="Descargar con JellyMusic"
             android:theme="@style/ShareTheme"
             android:excludeFromRecents="true"
             android:taskAffinity="">

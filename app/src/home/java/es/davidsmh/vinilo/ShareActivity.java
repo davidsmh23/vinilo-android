@@ -26,12 +26,12 @@ public class ShareActivity extends Activity {
                     Toast.makeText(app, "Descarga M4A en cola ✔", Toast.LENGTH_LONG).show();
                 } else if (r == Api.AUTH) {
                     // sin sesion: abrir la app para iniciar sesion; la descarga se envia despues
-                    Toast.makeText(app, "Inicia sesión en Raspy Music para continuar", Toast.LENGTH_LONG).show();
+                    Toast.makeText(app, "Inicia sesión en JellyMusic para continuar", Toast.LENGTH_LONG).show();
                     startActivity(new Intent(app, MainActivity.class)
                             .putExtra(MainActivity.EXTRA_PENDING_URL, url)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
                 } else {
-                    Toast.makeText(app, "No se pudo contactar con Raspy Music", Toast.LENGTH_LONG).show();
+                    Toast.makeText(app, "No se pudo contactar con JellyMusic", Toast.LENGTH_LONG).show();
                 }
                 finish();
             });
