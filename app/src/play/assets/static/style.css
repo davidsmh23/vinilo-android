@@ -135,35 +135,33 @@ body.has-mini .page { padding-bottom: calc(var(--tab-h) + 66px + var(--sabx) + 4
 .lt-sub { padding: 0 20px 12px; margin-top: -6px; color: var(--label2); font-size: 15px; }
 
 /* ------------------------------------------------------------ dock: minirreproductor + pestañas flotantes
-   Todas las piezas están colocadas con coordenadas absolutas, así el paso al estado «recogido» es una
-   transformación continua (posición, tamaño, opacidad) con el mismo muelle que el resto de la app:
-   la cápsula se estrecha hasta un círculo con la pestaña activa, el resto de pestañas se desvanece,
-   la lupa encoge y el minirreproductor baja a colocarse entre ambos. Nada salta con display:none. */
+   Rendimiento: ninguna pieza cambia de tamaño ni de posición en el diseño al recogerse (eso obligaba a rehacer
+   el diseño y el desenfoque en cada fotograma). Cada pieza tiene DOS cristales fijos: el desplegado (.gx) y el
+   recogido (.gc); al recoger se funden (opacity) y el contenido se mueve con translate/scale, todo en la GPU.
+   Nada de clip-path sobre el cristal: en el WebView de Android no recorta el desenfoque (quedaba una «burbuja»). */
 .dock {
-  --dk: .55s var(--spring); --gap: 14px; --min: 52px;
+  --dk: .5s var(--spring); --gap: 14px; --min: 52px; --d: calc(var(--min) + 10px);
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; pointer-events: none;
   height: calc(var(--sabx) + 10px + var(--tab-h) + 8px + 58px);
   transition: opacity .35s, transform .5s var(--spring);
-  contain: layout style;   /* lo que cambia dentro del dock no recalcula la página */
 }
-/* Mientras se recoge o despliega (.anim, ~0,6 s) el cristal no desenfoca: rehacer el desenfoque de una pieza
-   que cambia de tamaño en cada fotograma era lo caro. En reposo se ve exactamente igual que siempre. */
-.dock.anim .glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--glass-solid); }
-.mini-text { contain: layout paint; }
 .dock > *, .dock-row > * { pointer-events: auto; }
 .dock-row { display: contents; }
-.glass {
+.glass, .gx, .gc {
   background: var(--glass); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
   box-shadow: 0 4px 18px rgba(0, 0, 0, .12), inset 0 0 0 .5px var(--glass-line);
 }
-.tabbar, .mini, .search-orb { contain: layout paint style; }
+.gx, .gc { position: absolute; z-index: 0; pointer-events: none; transition: opacity .3s ease, transform var(--dk); }
+.gc { opacity: 0; }
+
 .tabbar {
   position: absolute; left: var(--gap); right: calc(var(--gap) + var(--tab-h) + 10px); bottom: calc(var(--sabx) + 10px);
-  height: var(--tab-h); border-radius: 31px; overflow: hidden;
-  transition: right var(--dk), height var(--dk);
+  height: var(--tab-h);
 }
+.tabbar > .gx { inset: 0; border-radius: 31px; transform-origin: 0 100%; }
+.tabbar > .gc { left: 0; bottom: 0; width: var(--min); height: var(--min); border-radius: 50%; }
 .tabs-in {
-  position: absolute; left: 4px; top: 4px; bottom: 4px;
+  position: absolute; z-index: 1; left: 4px; top: 4px; bottom: 4px;
   width: calc(100vw - 2 * var(--gap) - var(--tab-h) - 10px - 8px);
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   transition: transform var(--dk);
@@ -177,7 +175,7 @@ body.has-mini .page { padding-bottom: calc(var(--tab-h) + 66px + var(--sabx) + 4
 .search-orb {
   position: absolute; right: var(--gap); bottom: calc(var(--sabx) + 10px); width: var(--tab-h); height: var(--tab-h);
   border-radius: 50%; display: grid; place-items: center; color: var(--label);
-  transition: width var(--dk), height var(--dk), transform .2s;
+  transform-origin: 100% 100%; transition: transform var(--dk);
 }
 .search-orb.on { color: var(--tint); }
 .search-orb:active { transform: scale(.9); }
@@ -185,32 +183,44 @@ body.has-mini .page { padding-bottom: calc(var(--tab-h) + 66px + var(--sabx) + 4
 .mini {
   position: absolute; left: var(--gap); right: var(--gap); bottom: calc(var(--sabx) + 10px + var(--tab-h) + 8px);
   display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 6px 0 7px;
-  border-radius: 29px; overflow: hidden; touch-action: none; cursor: pointer;
-  transition: left var(--dk), right var(--dk), bottom var(--dk), height var(--dk), opacity .3s;
+  border-radius: 29px; touch-action: none; cursor: pointer;
+  transition: transform var(--dk), opacity .3s;
 }
+.mini > .gx { inset: 0; border-radius: 29px; }
+.mini > .gc { top: 3px; bottom: 3px; left: var(--d); right: var(--d); border-radius: 26px; }
+.mini > :not(.gx):not(.gc) { position: relative; z-index: 1; }
 .mini[hidden] { display: flex !important; opacity: 0; pointer-events: none; transform: translateY(20px); }
-.mini-art { width: 44px; height: 44px; border-radius: 22px; overflow: hidden; background: var(--fill); flex: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); transition: width var(--dk), height var(--dk); }
+.mini-art { width: 44px; height: 44px; border-radius: 22px; overflow: hidden; background: var(--fill); flex: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); transition: transform var(--dk); }
 .mini-art img { width: 100%; height: 100%; object-fit: cover; }
-.mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; translate: 0 0; clip-path: inset(0 0 0 0); transition: translate var(--dk), clip-path var(--dk), transform .3s var(--ease), opacity .3s; }
 .mini-text b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-text small { font-size: 13px; color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .15s, background .15s, width var(--dk), opacity .25s; }
+.mini-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .15s, background .15s, translate var(--dk), scale var(--dk), opacity .25s; }
 .mini-btn:active { transform: scale(.85); background: var(--fill); }
 .mini-btn svg { width: 26px; height: 26px; }
-.mini-progress { position: absolute; left: 22px; right: 22px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--fill); }
+.mini-progress { position: absolute !important; left: 22px; right: 22px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--fill); transition: opacity .25s; }
 .mini-progress i { display: block; height: 100%; width: 100%; border-radius: 1px; background: var(--label2); transform-origin: 0 50%; transform: scaleX(0); }
 
-/* recogido (al bajar por una lista) */
-.dock.min .tabbar { right: calc(100% - var(--gap) - var(--min)); height: var(--min); }
-.dock.min .tabs-in { transform: translateX(calc(var(--min) / 2 - 4px - var(--act-c, 0px))); }
-.dock.min .tab:not(.on) { opacity: 0; pointer-events: none; }
+/* recogido (al bajar por una lista): la cápsula se funde en el círculo de la pestaña activa, la lupa encoge y
+   el minirreproductor baja entre ambos */
+.dock.min .tabbar { pointer-events: none; }
+.dock.min .tabbar > .gx { opacity: 0; transform: scale(.35, .84); }
+.dock.min .tabbar > .gc { opacity: 1; pointer-events: auto; }
+.dock.min .tabs-in { transform: translate(calc(var(--min) / 2 - 4px - var(--act-c, 0px)), 6px); }
+.dock.min .tab { pointer-events: none; }
+.dock.min .tab:not(.on) { opacity: 0; }
 .dock.min .tab span { opacity: 0; transform: translateY(4px); }
 .dock.min .tab svg { transform: translateY(6px); }
 .dock.min .tab-ind { opacity: 0; }
-.dock.min .search-orb { width: var(--min); height: var(--min); }
-.dock.min .mini { left: calc(var(--gap) + var(--min) + 10px); right: calc(var(--gap) + var(--min) + 10px); bottom: calc(var(--sabx) + 10px); height: var(--min); }
-.dock.min .mini-art { width: 38px; height: 38px; }
-.dock.min #mini-next { width: 0; opacity: 0; pointer-events: none; }
+.dock.min .search-orb { transform: scale(calc(52 / 62)); }
+.dock.min .mini { transform: translateY(calc(var(--tab-h) + 11px)); pointer-events: none; }
+.dock.min .mini > .gx { opacity: 0; transform: scale(.8, .9); }
+.dock.min .mini > .gc { opacity: 1; pointer-events: auto; }
+.dock.min .mini-art { transform: translateX(var(--d)) scale(calc(38 / 44)); }
+.dock.min .mini-text { translate: var(--d) 0; clip-path: inset(0 calc(2 * var(--d) - 54px) 0 0); }
+.dock.min #mini-play { translate: calc(54px - var(--d)) 0; pointer-events: auto; }
+.dock.min #mini-next { opacity: 0; scale: .6; pointer-events: none; }
+.dock.min .mini-progress { opacity: 0; }
 
 /* ------------------------------------------------------------ listas agrupadas */
 .section-h { display: flex; align-items: baseline; justify-content: space-between; padding: 22px 20px 8px; }
@@ -346,9 +356,9 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .carousel { position: absolute; inset: 0; transition: opacity .3s ease .25s, transform .6s cubic-bezier(.22, .9, .3, 1); touch-action: none; overflow: visible; will-change: transform, opacity; }
 .slide { will-change: transform; --w: min(100%, 52vh); position: absolute; left: 50%; top: 50%; width: var(--w); aspect-ratio: 1; transform: translate(calc(-50% + var(--k) * (100% + 32px) + var(--dx, 0px)), -50%); }
 .slide[data-k="-1"] { --k: -1; } .slide[data-k="0"] { --k: 0; } .slide[data-k="1"] { --k: 1; }
-.slide img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; background: rgba(255, 255, 255, .12); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); transition: transform .55s var(--spring), box-shadow .55s; }
+.slide img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; background: rgba(255, 255, 255, .12); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); transition: transform .55s var(--spring); will-change: transform; backface-visibility: hidden; }
 .slide img[src=""] { visibility: hidden; }
-.player.paused .slide[data-k="0"] img { transform: scale(.8); box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+.player.paused .slide[data-k="0"] img { transform: scale(.8); }
 .carousel.anim .slide { transition: transform .42s var(--spring); }
 
 .pl-compact { position: absolute; left: 0; right: 0; top: 2px; display: flex; align-items: center; gap: 12px; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
@@ -527,6 +537,9 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   .rail { position: absolute; left: 0; top: 0; bottom: 0; width: 240px; }
   .dock { left: 240px; display: flex; flex-direction: column; align-items: center; }
   .tabbar, .search-orb { display: none; }
+  .dock.min .mini { transform: none; pointer-events: auto; } .dock.min .mini > .gx { opacity: 1; transform: none; } .dock.min .mini > .gc { opacity: 0; }
+  .dock.min .mini-art, .dock.min #mini-play { transform: none; translate: none; } .dock.min .mini-text { translate: none; clip-path: none; }
+  .dock.min #mini-next { opacity: 1; scale: none; pointer-events: auto; } .dock.min .mini-progress { opacity: 1; }
   .dock { height: 100px; }
   .mini { left: 20px; right: 20px; bottom: 12px; max-width: 720px; margin: 0 auto; }
   body.has-mini .page { padding-bottom: 110px; }

@@ -977,10 +977,11 @@ const queueNav = fn => (busy = busy.then(fn).catch(e => console.error(e)));
 
 function renderNav() {
   const html = TABS.map(t => `<a class="tab" href="${t.root}" data-tab="${t.id}">${I(t.icon)}<span>${t.label}</span></a>`).join('');
-  $('#tabs').innerHTML = `<div class="tabs-in" id="tabs-in"><span class="tab-ind" id="tab-ind"></span>${html}</div>`;
+  $('#tabs').innerHTML = `<i class="gx" aria-hidden="true"></i><i class="gc" aria-hidden="true" data-expand></i><div class="tabs-in" id="tabs-in"><span class="tab-ind" id="tab-ind"></span>${html}</div>`;
   $('#rail-nav').innerHTML = html + `<a class="tab" href="#/search" data-tab="search">${I('search')}<span>Buscar</span></a>`;
   $('#search-orb').innerHTML = I('search');
   // con el dock recogido, tocar la pestaña (el círculo) lo despliega en vez de navegar
+  $('#tabs .gc').addEventListener('click', () => { haptic(); dockMin(false); const pg = topPage(); if (pg) pg.lastY = pg.el.scrollTop; });   // círculo recogido: despliega
   $$('.tab, #search-orb').forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
     const d = $('#dock');
@@ -1112,12 +1113,11 @@ function setHeader(view, title, { right = '' } = {}) {
 }
 
 /* título grande → barra compacta, y dock que se recoge al bajar (con medidas ya calculadas: sin forzar maquetación) */
-// recoger/desplegar el dock; durante la animación el cristal va sin desenfoque (.anim), ver style.css
+// recoger/desplegar el dock (ver «dock» en style.css)
 function dockMin(on) {
   const d = $('#dock');
   if (d.classList.contains('min') === on) return;
-  d.classList.add('anim'); d.classList.toggle('min', on);
-  clearTimeout(dockMin.t); dockMin.t = setTimeout(() => d.classList.remove('anim'), 620);
+  d.classList.toggle('min', on);
 }
 function onPageScroll(pg, reset) {
   const el = pg.el, y = el.scrollTop;
