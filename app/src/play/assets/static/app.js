@@ -1300,15 +1300,19 @@ function buildHome() {
   const add = (title, sub, songs, hue) => { if (songs.length >= 8) mixes.push({ title, sub, songs: spread(songs).slice(0, Q_MAX), hue }); };
   // 1) Mix diario: lo que te gusta + algo nuevo
   add('Tu mix diario', 'Lo que te gusta y algo nuevo', weighted(S, s => 1 + (s.plays / maxP) * 6 + (s.fav ? 4 : 0), 80), 330);
-  // 2) Mix de dos artistas sorteados entre los que más escuchas: sus canciones + las de sus géneros
-  for (const a of shuffleArr(topArtists.slice(0, 10)).slice(0, 2)) {
-    const own = byArtist(a), gs = new Set(own.flatMap(s => s.genres || []));
-    const near = S.filter(s => !own.includes(s) && (s.genres || []).some(g => gs.has(g)));
-    add(`Mix de ${a}`, 'Con artistas parecidos', [...shuffleArr(own.slice()).slice(0, 25), ...weighted(near, s => 1 + s.plays, 35)].sort(() => Math.random() - .5), 210);
-  }
-  // 3) Mix de un género sorteado
-  const g = pick(topGenres.slice(0, 6).length ? topGenres.slice(0, 6) : L.genres.map(x => x.name));
-  if (g) add(`Mix ${g}`, 'Del género que más pones', weighted(S.filter(s => (s.genres || []).includes(g)), s => 1 + s.plays, 60), 150);
+  // 2) Mezclas por género (sin mezclas «de artista»: con pocas canciones de ese artista acababan siendo de
+  //    cualquier cosa). Una del género que más escuchas y dos más sorteadas entre los géneros con canciones
+  //    suficientes, para cambiar de aires (p. ej. «Mix Clásica»).
+  const byGenre = new Map();
+  for (const s of S) for (const g of s.genres || []) { const k = g.trim(); if (k) (byGenre.get(k) || byGenre.set(k, []).get(k)).push(s); }
+  const big = [...byGenre].filter(([g, l]) => l.length >= 12 && !/desconocid|unknown|^other$|^otros?$/i.test(g)).map(([g]) => g);
+  const fav = topGenres.filter(g => big.includes(g)).slice(0, 4);
+  const chosen = [];
+  if (fav.length) chosen.push(pick(fav));
+  for (const g of weighted(big.filter(g => !chosen.includes(g)), g => Math.sqrt(byGenre.get(g).length), 2)) chosen.push(g);
+  const HUES = [150, 30, 200];
+  chosen.forEach((g, i) => add(`Mix ${g}`, i === 0 && fav.includes(g) ? 'Del género que más pones' : 'Para cambiar de aires',
+    weighted(byGenre.get(g), s => 1 + s.plays + (s.fav ? 3 : 0), 60), HUES[i % HUES.length]));
   // 4) Descubrimiento: lo que nunca has escuchado
   add('Descubrimiento', 'Canciones que aún no has puesto', shuffleArr(S.filter(s => !s.plays)).slice(0, 60), 265);
   // 5) Favoritos al azar
@@ -1773,7 +1777,7 @@ function accountSheet() {
   const mode = document.documentElement.dataset.theme || 'system';
   const ck = m => m === mode ? `<span style="margin-left:auto;color:var(--tint);display:flex">${I('check')}</span>` : '';
   if (JFMODE) readStore();
-  const who = LOCALONLY ? 'Música de este dispositivo' : JFMODE ? `${esc(JFB.session?.userName || '')} · ${esc(JFB.session?.serverName || 'Jellyfin')}` : `${esc(ME?.email || ME?.username || '')} · Pocket ID`;
+  const who = LOCALONLY ? 'Música de este dispositivo' : JFMODE ? `${esc(JFB.session?.userName || JFB.session?.user || '')} · ${esc(JFB.session?.serverName || 'Jellyfin')}` : `${esc(ME?.email || ME?.username || '')} · Pocket ID`;
   const lset = LOCAL.settings(), lon = lset.on && LOCAL.permission() === 'granted';
   const localGroup = LOCAL.supported ? '<div class="sgroup">' +
     (LOCALONLY ? '' : item('local', 'music', 'Música del dispositivo', sw(lon))) +
@@ -1798,7 +1802,7 @@ function accountSheet() {
     if (a === 'privacy') { closeSheet(); NATIVE?.privacyOptions?.(); }
     if (a === 'logout') {
       if (LOCALONLY) { JFB.logout(); return; }
-      if (JFMODE) { if (await confirmDialog('¿Desconectar?', 'Tendrás que volver a conectar tu servidor Jellyfin.', 'Desconectar')) JFB.logout(); return; }
+      if (JFMODE) { if (await confirmDialog('¿Desconectar?', 'Tendrás que volver a conectar tu servidor.', 'Desconectar')) JFB.logout(); return; }
       if (NATIVE?.logout) NATIVE.logout(); else location.href = '/oauth2/sign_out?rd=' + encodeURIComponent('/');
     }
   });

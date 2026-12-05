@@ -120,11 +120,19 @@ final class Flavor {
                 && s.getPort() == u.getPort();
     }
 
-    static boolean isOurStream(Uri u) { return sameServer(u) && u.getPath() != null && u.getPath().matches(".*/Audio/[0-9a-fA-F-]{32,36}/(stream|universal).*"); }
-    static boolean isOurImage(Uri u) { return sameServer(u) && u.getPath() != null && u.getPath().contains("/Images/"); }
+    // Jellyfin (/Audio/<id>/stream) o Navidrome/Subsonic (/rest/stream.view)
+    static boolean isOurStream(Uri u) {
+        String p = u == null ? null : u.getPath();
+        return sameServer(u) && p != null && (p.matches(".*/Audio/[0-9a-fA-F-]{32,36}/(stream|universal).*") || p.matches(".*/rest/stream(\\.view)?"));
+    }
+    static boolean isOurImage(Uri u) {
+        String p = u == null ? null : u.getPath();
+        return sameServer(u) && p != null && (p.contains("/Images/") || p.matches(".*/rest/getCoverArt(\\.view)?"));
+    }
+    private static boolean subsonic() { return userId.startsWith("subsonic:"); }
 
     static Map<String, String> headersFor(Uri u) {
-        if (!sameServer(u) || token.isEmpty()) return Collections.emptyMap();
+        if (!sameServer(u) || token.isEmpty() || subsonic()) return Collections.emptyMap();   // Subsonic: la firma va en la URL
         return Collections.singletonMap("Authorization", "MediaBrowser Client=\"JellyMusic\", Device=\"Android\", DeviceId=\"raspy-service\", Version=\"1\", Token=\"" + token + "\"");
     }
 
@@ -133,6 +141,12 @@ final class Flavor {
         if (server.isEmpty() || userId.isEmpty()) return;
         new Thread(() -> {
             try {
+                if (subsonic()) {   // Navidrome / Subsonic: scrobble (token = u=…&t=…&s=…&v=…&c=…)
+                    HttpURLConnection h = (HttpURLConnection) new URL(server + "/rest/scrobble.view?" + token + "&f=json&submission=true&id=" + Uri.encode(id)).openConnection();
+                    h.getResponseCode();
+                    h.disconnect();
+                    return;
+                }
                 HttpURLConnection h = (HttpURLConnection) new URL(server + "/UserPlayedItems/" + Uri.encode(id) + "?userId=" + Uri.encode(userId)).openConnection();
                 h.setRequestMethod("POST");
                 for (Map.Entry<String, String> e : headersFor(Uri.parse(server)).entrySet()) h.setRequestProperty(e.getKey(), e.getValue());

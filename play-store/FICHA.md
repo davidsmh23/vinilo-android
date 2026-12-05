@@ -7,7 +7,7 @@ Idioma predeterminado: **Español (España) – es-ES**. Inglés (en-US) opciona
 | Campo | Valor |
 |---|---|
 | Nombre (máx. 30) | `JellyMusic` |
-| Descripción breve (máx. 80) | `Reproductor de música para tu propio servidor: listas, letras, widgets y mezclas` |
+| Descripción breve (máx. 80) | `Reproductor para tu servidor Jellyfin o Navidrome, o la música de tu móvil` |
 | Categoría | Música y audio |
 | Etiquetas | Reproductor de música · Streaming de música |
 | Email de contacto | `jellymusic@davidsmh.es` |
@@ -17,17 +17,18 @@ Idioma predeterminado: **Español (España) – es-ES**. Inglés (en-US) opciona
 ## Descripción completa (es-ES)
 
 ```
-JellyMusic es un reproductor de música rápido y bonito para tu propia biblioteca. Conecta tu servidor Jellyfin y escucha tu música en cualquier parte, sin suscripciones y sin que tu biblioteca salga de tu casa.
+JellyMusic es un reproductor de música rápido y bonito para tu propia biblioteca. Conecta tu servidor Jellyfin o Navidrome y escucha tu música en cualquier parte, sin suscripciones y sin que tu biblioteca salga de tu casa.
 
 CONECTA EN SEGUNDOS
-• Escribe la dirección de tu servidor e inicia sesión con tu usuario, o usa Quick Connect con un código.
+• Compatible con Jellyfin y con Navidrome (y otros servidores compatibles con Subsonic).
+• Escribe la dirección de tu servidor e inicia sesión con tu usuario (en Jellyfin también con Quick Connect).
 • ¿Sin servidor? Usa solo la música de tu móvil, con el mismo reproductor.
 • Con servidor, puedes sumar también la música del dispositivo: todo junto en una sola biblioteca.
 • Funciona en casa (http://192.168.x.x:8096) y desde fuera con tu dominio.
 • La app habla directamente con tu servidor: nada pasa por servidores de terceros.
 
 UN INICIO QUE CAMBIA CADA DÍA
-• «Hecho para ti»: mix diario, mixes de tus artistas, de tus géneros, descubrimiento y favoritos mezclados.
+• «Hecho para ti»: mix diario, mezclas de tus géneros, descubrimiento y favoritos mezclados.
 • Escuchado hace poco, lo más escuchado, artista destacado, redescubre, joyas por descubrir, álbumes para hoy y viajes por décadas.
 • Toca cualquier canción y la cola sigue con todas las de esa sección.
 
@@ -50,7 +51,7 @@ GRATIS, CON UN BANNER DISCRETO
 • JellyMusic es gratis y muestra un pequeño anuncio que nunca aparece en la pantalla de reproducción.
 • Quita los anuncios para siempre con un único pago.
 
-Para escuchar en streaming necesitas un servidor Jellyfin propio (o el de alguien que te dé acceso); sin él, JellyMusic reproduce la música guardada en tu móvil. JellyMusic es una app independiente: no está afiliada a Jellyfin ni la respalda el proyecto Jellyfin.
+Para escuchar en streaming necesitas un servidor Jellyfin o Navidrome propio (o el de alguien que te dé acceso); sin él, JellyMusic reproduce la música guardada en tu móvil. JellyMusic es una app independiente: no está afiliada a Jellyfin ni a Navidrome, ni la respaldan esos proyectos.
 ```
 
 ## Gráficos (en `graficos/`)

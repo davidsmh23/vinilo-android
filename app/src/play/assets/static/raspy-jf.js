@@ -137,6 +137,7 @@ window.JFB = (() => {
   // ---------------------------------------------------------------- las rutas /api/* que usa app.js
   async function api(path, { method = 'GET', body } = {}) {
     if (S?.local) return window.LOCAL.api(path, { method, body }, true);   // sin servidor: todo lo responde el móvil
+    if (S?.type === 'subsonic') return window.SUBB.api(S, path, { method, body });   // Navidrome / Subsonic
     if (!S) throw new Error('Conecta tu servidor Jellyfin');
     const [p, query = ''] = path.split('?'), q = new URLSearchParams(query), seg = p.split('/').filter(Boolean).slice(1);   // ['library'] …
     const [a, b, c] = seg;
@@ -171,7 +172,7 @@ window.JFB = (() => {
   }
 
   // ---------------------------------------------------------------- URLs de audio e imágenes
-  const stream = id => `${S.server}/Audio/${id}/stream?static=true&ApiKey=${encodeURIComponent(S.token)}`;
+  const stream = id => S.type === 'subsonic' ? window.SUBB.stream(S, id) : `${S.server}/Audio/${id}/stream?static=true&ApiKey=${encodeURIComponent(S.token)}`;
   const genCache = new Map();
   function generic(id, size) {   // portada genérica (vinilo sobre degradado), dibujada en el móvil
     const k = id + ':' + size; if (genCache.has(k)) return genCache.get(k);
@@ -190,17 +191,23 @@ window.JFB = (() => {
     const url = c.toDataURL('image/png'); genCache.set(k, url); return url;
   }
   function img(id, size = 300) {
+    if (S.type === 'subsonic') { const x = window.__libSong?.(id); return x && !x.art ? generic(id, Math.min(size, 400)) : window.SUBB.img(S, id, size); }
     const s = LIB?.get(id);
     if (s && !s.art) return generic(id, Math.min(size, 400));
     const item = s?.imgItem || id;
     return `${S.server}/Items/${item}/Images/Primary?fillHeight=${size}&fillWidth=${size}&quality=88${s?.it ? '&tag=' + s.it : ''}`;
   }
-  const realImg = (id, size) => { const s = LIB?.get(id); return s && !s.art ? '' : img(id, size); };   // para la APK (solo URLs)
+  const realImg = (id, size) => { const s = S.type === 'subsonic' ? window.__libSong?.(id) : LIB?.get(id); return s && !s.art ? '' : img(id, size); };   // para la APK (solo URLs)
   const avatar = () => `${S.server}/Users/${S.userId}/Images/Primary?height=120&quality=90`;
 
   // ---------------------------------------------------------------- conectar con Jellyfin
   function save(x) { S = x; try { if (x) localStorage.setItem(K, JSON.stringify(x)); else localStorage.removeItem(K); } catch { /* */ } }
-  function tellNative() { try { window.ViniloNative?.setServer?.(S ? S.server : '', S ? S.userId : '', S ? S.token : ''); } catch { /* */ } }
+  function tellNative() {
+    try {
+      if (S?.type === 'subsonic') window.ViniloNative?.setServer?.(S.server, 'subsonic:' + S.user, window.SUBB.nativeAuth(S));   // el servicio de audio marca como escuchada con scrobble
+      else window.ViniloNative?.setServer?.(S && !S.local ? S.server : '', S?.userId || '', S?.token || '');
+    } catch { /* */ }
+  }
   function logout() {
     const s = S; save(null); tellNative(); try { window.ViniloNative?.stop?.(); } catch { /* */ }
     if (s?.token) fetch(s.server + '/Sessions/Logout', { method: 'POST', headers: { Authorization: authHeader(s.token) } }).catch(() => {});
@@ -215,7 +222,8 @@ window.JFB = (() => {
         if (r.ok) { const d = await r.json(); if (d.ProductName?.toLowerCase().includes('jellyfin') || d.Id) return { url: t, info: d }; }
       } catch { /* siguiente */ }
     }
-    throw new Error('No hay un servidor Jellyfin en esa dirección');
+    for (const t of tries) { try { return await window.SUBB.probe(t); } catch { /* siguiente */ } }   // Navidrome / Subsonic
+    throw new Error('No hay un servidor Jellyfin ni Navidrome en esa dirección');
   }
   async function finish(server, info, auth) {
     save({ server, token: auth.AccessToken, userId: auth.User.Id, userName: auth.User.Name, serverName: info.ServerName || server });
@@ -223,19 +231,20 @@ window.JFB = (() => {
     location.hash = '#/home'; location.reload();
   }
 
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function showConnect(msg) {
     document.body.classList.add('connecting');
     let el = document.getElementById('connect');
     if (!el) { el = document.createElement('section'); el.id = 'connect'; el.className = 'connect'; document.body.appendChild(el); }
     el.innerHTML = `<div class="cn-in">
       <img class="cn-logo" src="static/icons/icon.svg" alt="">
-      <h1>JellyMusic</h1><p class="cn-sub">Tu música, con un reproductor bonito.<br>Conecta tu servidor Jellyfin o usa la música de tu móvil.</p>
+      <h1>JellyMusic</h1><p class="cn-sub">Tu música, con un reproductor bonito.<br>Conecta tu servidor Jellyfin o Navidrome, o usa la música de tu móvil.</p>
       <form id="cn-url" class="cn-card"><label class="ef"><span>Servidor</span><input name="u" placeholder="https://jellyfin.ejemplo.com" autocomplete="url" inputmode="url" value="${(S?.server || '').replace(/"/g, '')}" required></label>
         <button class="pill solid">Continuar</button></form>
       ${window.LOCAL?.supported ? '<div class="cn-or"><span>o</span></div><button class="pill" id="cn-local">Usar solo la música de este dispositivo</button>' : ''}
       <div id="cn-login" hidden></div>
       <p class="cn-msg" id="cn-msg">${msg || ''}</p>
-      <p class="cn-foot">JellyMusic no está afiliada a Jellyfin. Tus datos van directamente de tu móvil a tu servidor.</p>
+      <p class="cn-foot">JellyMusic no está afiliada a Jellyfin ni a Navidrome. Tus datos van directamente de tu móvil a tu servidor.</p>
     </div>`;
     const m = t => { document.getElementById('cn-msg').textContent = t || ''; };
     const lb = el.querySelector('#cn-local');
@@ -250,10 +259,10 @@ window.JFB = (() => {
       e.preventDefault(); m('Buscando el servidor…');
       let found; try { found = await probe(e.target.u.value); } catch (err) { return m(err.message); }
       m('');
-      let qc = false; try { const r = await fetch(found.url + '/QuickConnect/Enabled'); qc = r.ok && (await r.json()) === true; } catch { /* */ }
+      let qc = false; if (!found.subsonic) try { const r = await fetch(found.url + '/QuickConnect/Enabled'); qc = r.ok && (await r.json()) === true; } catch { /* */ }
       const box = document.getElementById('cn-login'); box.hidden = false;
       e.target.hidden = true;
-      box.innerHTML = `<div class="cn-server">${found.info.ServerName || found.url}<small>${found.url} · Jellyfin ${found.info.Version || ''}</small></div>
+      box.innerHTML = `<div class="cn-server">${esc(found.info.ServerName || found.url)}<small>${esc(found.url)} · ${found.subsonic ? esc(found.info.ProductName) : 'Jellyfin'} ${esc(found.info.Version || '')}</small></div>
         <form id="cn-pw" class="cn-card"><label class="ef"><span>Usuario</span><input name="u" autocomplete="username" autocapitalize="none" required></label>
           <label class="ef"><span>Contraseña</span><input name="p" type="password" autocomplete="current-password"></label>
           <button class="pill solid">Iniciar sesión</button></form>
@@ -263,6 +272,10 @@ window.JFB = (() => {
       box.querySelector('#cn-pw').addEventListener('submit', async ev => {
         ev.preventDefault(); m('Iniciando sesión…');
         try {
+          if (found.subsonic) {
+            save(await window.SUBB.login(found.url, ev.target.u.value, ev.target.p.value, found.info.ServerName)); tellNative();
+            location.hash = '#/home'; location.reload(); return;
+          }
           const auth = await jf('/Users/AuthenticateByName', { method: 'POST', server: found.url, token: null, body: { Username: ev.target.u.value, Pw: ev.target.p.value } });
           await finish(found.url, found.info, auth);
         } catch (err) { m(/401|403/.test(err.message) ? 'Usuario o contraseña incorrectos' : err.message); }
