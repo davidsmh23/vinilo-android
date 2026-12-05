@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- APK de GitHub (solo para el dueño): actualizaciones propias, login con Pocket ID y «Compartir» → Tapedeck -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <activity android:name=".MainActivity">
+            <!-- vuelta del inicio de sesión en Chrome (AppLogin): vinilo://auth?code=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vinilo" android:host="auth" />
+            </intent-filter>
+        </activity>
+
+        <!-- «Compartir» desde YouTube Music / YouTube / SoundCloud: encola la descarga en Tapedeck (M4A) -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="Descargar con Raspy Music"
+            android:theme="@style/ShareTheme"
+            android:excludeFromRecents="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,6 +1,8 @@
-# Compila la APK en GitHub Actions (nunca en la Pi). workflow_dispatch = solo comprobar que compila
-# (artefacto); tag v* = Release pública con Vinilo.apk (la app avisa sola de la versión nueva).
-name: Build APK
+# Compila en GitHub Actions (nunca en la Pi).
+#  - home → Raspy-Music.apk (APK de GitHub; tag v* = Release pública, la app avisa sola de la versión nueva)
+#  - play → Raspy-Music-play.aab (para subir a Google Play) + APK de prueba firmada con la clave de subida
+# workflow_dispatch = solo comprobar que compila (artefactos).
+name: Build
 
 on:
   push:
@@ -19,29 +21,45 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.7' }
+        with: { gradle-version: '8.13' }
 
-      - name: Decode keystore
-        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-        env: { KEYSTORE_B64: '${{ secrets.KEYSTORE_B64 }}' }
+      - name: Decode keystores
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ -n "$PLAY_KEYSTORE_B64" ]; then echo "$PLAY_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"; fi
+        env:
+          KEYSTORE_B64: '${{ secrets.KEYSTORE_B64 }}'
+          PLAY_KEYSTORE_B64: '${{ secrets.PLAY_KEYSTORE_B64 }}'
 
-      - name: Build release APK
-        run: gradle --no-daemon assembleRelease
+      - name: Build
+        run: |
+          [ -s "$RUNNER_TEMP/upload.jks" ] && export PLAY_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          gradle --no-daemon assembleHomeRelease assemblePlayRelease bundlePlayRelease
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          PLAY_KEYSTORE_PASSWORD: ${{ secrets.PLAY_KEYSTORE_PASSWORD }}
+          PLAY_KEY_ALIAS: ${{ secrets.PLAY_KEY_ALIAS }}
+          PLAY_KEY_PASSWORD: ${{ secrets.PLAY_KEY_PASSWORD }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
           APP_VERSION_CODE: ${{ github.run_number }}
-          APP_VERSION_NAME: ${{ github.ref_name }}
+          APP_VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dev' }}
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk Vinilo.apk
+      - name: Rename outputs
+        run: |
+          cp app/build/outputs/apk/home/release/app-home-release.apk Raspy-Music.apk
+          cp app/build/outputs/apk/play/release/app-play-release*.apk Raspy-Music-play.apk
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab Raspy-Music-play.aab
 
       - uses: actions/upload-artifact@v4
-        with: { name: Vinilo-apk, path: Vinilo.apk }
+        with: { name: Raspy-Music-apk, path: Raspy-Music.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: Raspy-Music-play, path: 'Raspy-Music-play.*' }
 
       - name: Publish release asset
         if: startsWith(github.ref, 'refs/tags/')
-        run: gh release create "$GITHUB_REF_NAME" Vinilo.apk --title "$GITHUB_REF_NAME" --notes "APK de Android de Vinilo (reproductor de Jellyfin + descargas de Tapedeck)." || gh release upload "$GITHUB_REF_NAME" Vinilo.apk --clobber
+        run: gh release create "$GITHUB_REF_NAME" Raspy-Music.apk --title "Raspy Music $GITHUB_REF_NAME" --notes "APK de Android de Raspy Music (reproductor de Jellyfin + descargas de Tapedeck)." || gh release upload "$GITHUB_REF_NAME" Raspy-Music.apk --clobber
         env: { GH_TOKEN: '${{ github.token }}' }

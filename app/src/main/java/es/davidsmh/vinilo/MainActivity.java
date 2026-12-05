@@ -26,6 +26,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -35,7 +36,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.media3.common.MediaItem;
@@ -57,14 +57,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
-import java.util.concurrent.TimeUnit;
 
 /**
- * Vinilo: la interfaz es la web (vinilo.davidsmh.es) dentro de un WebView; el audio lo reproduce
- * PlaybackService (Media3) y la web lo controla con window.ViniloNative. El servicio avisa a la
- * web con window.__viniloState({...}). Sesion: cookie de oauth2-proxy tras Pocket ID.
+ * Raspy Music: la interfaz es la web dentro de un WebView; el audio lo reproduce PlaybackService
+ * (Media3) y la web lo controla con window.ViniloNative. El servicio avisa a la web con
+ * window.__viniloState({...}). Lo que cambia entre la APK de GitHub (home: vinilo.davidsmh.es tras
+ * Pocket ID) y la de Google Play (play: interfaz empaquetada + Jellyfin de cada usuario, anuncios y
+ * compras) vive en la clase Flavor de cada variante.
  */
 public class MainActivity extends Activity {
     static final String EXTRA_PENDING_URL = "pending_url";
@@ -72,36 +72,33 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 41;
     private android.webkit.ValueCallback<Uri[]> fileCallback;
     private boolean openPlayerPending;
-    private static final String HOME_URL = Api.BASE + "/";
-    private static final String LOGIN_SCHEME = "vinilo";   // vuelta del login en Chrome: vinilo://auth?code=…
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Executor mainExec = main::post;
+    private FrameLayout root;
     private WebView web;
     private LinearLayout loginView;
     private Button loginBtn;
     private TextView status;
     private ProgressBar spinner;
-    private String pendingUrl;
-    private volatile String currentHost = "";
+    private volatile boolean appPage;   // la página cargada es la nuestra (el puente solo responde ahí)
 
     // reproductor (MediaController conectado a PlaybackService)
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
     private final List<Runnable> pendingCmds = new ArrayList<>();
-    private volatile CountDownLatch connected = new CountDownLatch(1);
     private volatile String stateJson = "null";
     private boolean started;
-    private boolean darkBars;
 
-    // margenes del sistema (barra de estado, muesca, barra de gestos) en px CSS, para la web
+    // margenes del sistema (barra de estado, muesca, barra de gestos) y alto del anuncio en px CSS
     private String insetsJs = "";
     private ScriptHandler insetsScript;
+    private int insT, insB, insL, insR, insIme;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.bg));
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.bg));
@@ -111,18 +108,29 @@ public class MainActivity extends Activity {
         root.addView(loginView, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         setupEdgeToEdge(root);
+        setupBack();
 
         setupWebView();
-        if (b == null) Updater.check(this);
-        pendingUrl = safePending(getIntent());
         openPlayerPending = getIntent().getBooleanExtra(EXTRA_OPEN_PLAYER, false);
+        Flavor.onCreate(this, root, b == null);
 
         if (b != null) web.restoreState(b);
-        if (AppLogin.isCallback(getIntent().getData(), LOGIN_SCHEME)) completeLogin(getIntent().getData());
-        else if (Api.hasSession()) {
-            showLoading("Entrando…");
-            if (b == null) web.loadUrl(openPlayerPending ? HOME_URL + "?player=1" : HOME_URL);   // desde un widget: la web arranca con el reproductor abierto
+        if (Flavor.handleIntent(this, getIntent())) return;   // vuelta del login (home)
+        if (!Flavor.needsLogin()) {
+            showLoading("");
+            if (b == null) loadStart(openPlayerPending);   // desde un widget: la web arranca con el reproductor abierto
         } else showLogin(null);
+    }
+
+    void loadStart(boolean openPlayer) { web.loadUrl(Flavor.startUrl(openPlayer)); }
+
+    /** Ejecuta JS en la web (solo si es la nuestra). */
+    void pushToWeb(String js) { main.post(() -> { if (appPage) web.evaluateJavascript(js, null); }); }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Flavor.onResume(this);
     }
 
     // ------------------------------------------------------------------ reproductor
@@ -137,12 +145,10 @@ public class MainActivity extends Activity {
             try {
                 controller = controllerFuture.get();
             } catch (Exception e) {
-                connected.countDown();
                 return;
             }
             controller.addListener(playerListener);
             updateState();
-            connected.countDown();
             for (Runnable r : pendingCmds) r.run();
             pendingCmds.clear();
             pushState();
@@ -195,7 +201,7 @@ public class MainActivity extends Activity {
             o.put("playing", c.getPlayWhenReady() && c.getPlaybackState() != Player.STATE_ENDED);
             o.put("buffering", c.getPlaybackState() == Player.STATE_BUFFERING);
             o.put("sleepAt", PlaybackService.sleepAt());
-            o.put("sleepEot", PlaybackService.sleepEot());   // la web muestra el indicador de carga
+            o.put("sleepEot", PlaybackService.sleepEot());
             int rm = c.getRepeatMode();
             o.put("repeat", rm == Player.REPEAT_MODE_ONE ? "one" : rm == Player.REPEAT_MODE_ALL ? "all" : "off");
             stateJson = o.toString();
@@ -203,7 +209,7 @@ public class MainActivity extends Activity {
     }
 
     private void pushState() {
-        if (!Api.HOST.equals(currentHost)) return;
+        if (!appPage) return;
         web.evaluateJavascript("window.__viniloState&&window.__viniloState(" + stateJson + ")", null);
     }
 
@@ -222,13 +228,13 @@ public class MainActivity extends Activity {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 Uri uri = Uri.parse(o.optString("url"));
-                if (!Api.isOurStream(uri)) continue;
+                if (!Flavor.isOurStream(uri)) continue;
                 MediaMetadata.Builder md = new MediaMetadata.Builder()
                         .setTitle(o.optString("title"))
                         .setArtist(o.optString("artist"))
                         .setAlbumTitle(o.optString("album"));
                 String art = o.optString("art");
-                if (!art.isEmpty() && Api.isOurImage(Uri.parse(art))) md.setArtworkUri(Uri.parse(art));
+                if (!art.isEmpty() && Flavor.isOurImage(Uri.parse(art))) md.setArtworkUri(Uri.parse(art));
                 out.add(new MediaItem.Builder()
                         .setMediaId(o.optString("id"))
                         .setUri(uri)
@@ -240,9 +246,9 @@ public class MainActivity extends Activity {
         return out;
     }
 
-    /** API para la web. Solo responde si la pagina cargada es la nuestra (no Pocket ID). */
+    /** API para la web. Solo responde si la pagina cargada es la nuestra (no Pocket ID ni otras). */
     private class Bridge {
-        private boolean ours() { return Api.HOST.equals(currentHost); }
+        private boolean ours() { return appPage; }
 
         @JavascriptInterface
         public void setQueue(String json, int idx, int posMs, boolean play, boolean keep) {
@@ -274,6 +280,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void skipTo(int i) { if (ours()) withController(() -> { if (i >= 0 && i < controller.getMediaItemCount()) { controller.seekToDefaultPosition(i); controller.prepare(); controller.play(); } }); }
         @JavascriptInterface public void move(int from, int to) { if (ours()) withController(() -> { int n = controller.getMediaItemCount(); if (from >= 0 && from < n && to >= 0 && to < n) controller.moveMediaItem(from, to); }); }
         @JavascriptInterface public void remove(int i) { if (ours()) withController(() -> { if (i >= 0 && i < controller.getMediaItemCount()) controller.removeMediaItem(i); }); }
+        /** Para la música y vacía la cola (al desconectar el servidor). */
+        @JavascriptInterface public void stop() { if (ours()) withController(() -> { controller.stop(); controller.clearMediaItems(); }); }
 
         @JavascriptInterface
         public void add(String json, int at) {
@@ -304,7 +312,7 @@ public class MainActivity extends Activity {
         }
 
         /** Estado actual, sin esperar: si aun no hay conexion con el servicio devuelve "null" y la web
-         *  espera al primer aviso (__viniloState). Antes esperaba hasta 2 s y congelaba la web al abrir. */
+         *  espera al primer aviso (__viniloState). */
         @JavascriptInterface
         public String getState() { return ours() ? stateJson : "null"; }
 
@@ -334,29 +342,38 @@ public class MainActivity extends Activity {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
         }
 
-        @JavascriptInterface public void checkUpdate() { if (ours()) main.post(() -> Updater.check(MainActivity.this, true)); }
+        @JavascriptInterface public boolean canUpdate() { return Flavor.HAS_UPDATER; }
+        @JavascriptInterface public void checkUpdate() { if (ours() && Flavor.HAS_UPDATER) main.post(() -> Flavor.checkUpdate(MainActivity.this)); }
 
         /** La web ya está lista (con el reproductor abierto si venía de un widget): mostrarla. */
         @JavascriptInterface public void reveal() { if (ours()) main.post(MainActivity.this::revealWeb); }
 
-        @JavascriptInterface public void sessionExpired() { if (ours()) main.post(() -> showLogin("La sesión ha caducado. Vuelve a entrar.")); }
+        @JavascriptInterface public void sessionExpired() { if (ours() && Flavor.needsLoginScreen()) main.post(() -> showLogin("La sesión ha caducado. Vuelve a entrar.")); }
+
+        // ---- servidor Jellyfin del usuario y tienda (solo hacen algo en la versión de Google Play)
+        @JavascriptInterface public void setServer(String server, String userId, String token) { if (ours()) Flavor.setServer(MainActivity.this, server, userId, token); }
+        @JavascriptInterface public String storeState() { return ours() ? Flavor.storeState() : "{}"; }
+        @JavascriptInterface public void buy(String id) { if (ours()) Flavor.buy(MainActivity.this, id); }
+        @JavascriptInterface public void privacyOptions() { if (ours()) main.post(() -> Flavor.privacyOptions(MainActivity.this)); }
+        @JavascriptInterface public void setAdsVisible(boolean on) { if (ours()) Flavor.setAdsVisible(on); }
 
         @JavascriptInterface
         public void logout() {
             if (!ours()) return;
             main.post(() -> {
                 if (controller != null) { controller.stop(); controller.clearMediaItems(); }
-                CookieManager.getInstance().removeAllCookies(v -> CookieManager.getInstance().flush());
+                Flavor.onLogout(MainActivity.this);
                 web.clearHistory();
-                web.loadUrl("about:blank");
-                showLogin("Has cerrado sesión.");
+                if (Flavor.needsLoginScreen()) {
+                    web.loadUrl("about:blank");
+                    showLogin("Has cerrado sesión.");
+                } else loadStart(false);
             });
         }
     }
 
     /** Iconos de las barras claros u oscuros segun lo que haya detras (la app dibuja de borde a borde). */
     private void applyBars(boolean dark) {
-        darkBars = dark;
         View d = getWindow().getDecorView();
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
@@ -377,19 +394,25 @@ public class MainActivity extends Activity {
     /**
      * De borde a borde: la web se dibuja detras de la barra de estado, la muesca y la barra de gestos
      * (sin franjas negras). El WebView no informa de las barras del sistema en env(safe-area-inset-*),
-     * asi que se le pasan los margenes reales como --sat/--sab/--sal/--sar (px CSS) antes de pintar.
+     * asi que se le pasan los margenes reales como --sat/--sab/--sal/--sar (px CSS) antes de pintar,
+     * y el alto del anuncio (versión de Play) como --adh.
      */
-    private void setupEdgeToEdge(View root) {
+    @SuppressWarnings("deprecation")
+    private void setupEdgeToEdge(View rootView) {
         Window w = getWindow();
-        w.setStatusBarColor(Color.TRANSPARENT);
-        w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT < 35) {   // desde Android 15 ya son transparentes de borde a borde
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             w.setStatusBarContrastEnforced(false);
             w.setNavigationBarContrastEnforced(false);
         }
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams lp = w.getAttributes();
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             w.setAttributes(lp);
         }
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
@@ -397,7 +420,7 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         applyBars((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES);
 
-        root.setOnApplyWindowInsetsListener((v, ins) -> {
+        rootView.setOnApplyWindowInsetsListener((v, ins) -> {
             int top, bottom, left, right, ime;
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets sb = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -411,26 +434,52 @@ public class MainActivity extends Activity {
             }
             // con el teclado abierto la vista se encoge (al ir de borde a borde, adjustResize ya no lo hace)
             v.setPadding(0, 0, 0, ime > bottom ? ime : 0);
-            float d = getResources().getDisplayMetrics().density;
-            setInsets(top / d, ime > 0 ? 0 : bottom / d, left / d, right / d);
+            insT = top; insB = bottom; insL = left; insR = right; insIme = ime;
+            applyInsets();
             loginView.setPadding(dp(28) + left, dp(32) + top, dp(28) + right, dp(32) + bottom);
             return ins;
         });
     }
 
-    private void setInsets(float t, float b, float l, float r) {
+    /** Recalcula los márgenes para la web (al cambiar las barras o al aparecer/desaparecer el anuncio). */
+    void relayoutInsets() { root.post(this::applyInsets); }
+
+    private void applyInsets() {
+        int bottom = insIme > 0 ? 0 : insB;
+        Flavor.placeBanner(insIme > 0 ? insIme : insB);
+        float d = getResources().getDisplayMetrics().density;
+        setInsets(insT / d, bottom / d, insL / d, insR / d, insIme > 0 ? 0 : Flavor.adHeightPx() / d);
+    }
+
+    private void setInsets(float t, float b, float l, float r, float ad) {
         String js = String.format(Locale.ROOT,
-                "(function(){window.__insets={t:%1$.1f,b:%2$.1f,l:%3$.1f,r:%4$.1f};(function a(){var d=document.documentElement;" +
+                "(function(){window.__insets={t:%1$.1f,b:%2$.1f,l:%3$.1f,r:%4$.1f,ad:%5$.1f};(function a(){var d=document.documentElement;" +
                 "if(!d)return setTimeout(a,0);d.style.setProperty('--sat','%1$.1fpx');d.style.setProperty('--sab','%2$.1fpx');" +
-                "d.style.setProperty('--sal','%3$.1fpx');d.style.setProperty('--sar','%4$.1fpx');})();})();", t, b, l, r);
+                "d.style.setProperty('--sal','%3$.1fpx');d.style.setProperty('--sar','%4$.1fpx');d.style.setProperty('--adh','%5$.1fpx');})();})();", t, b, l, r, ad);
         if (js.equals(insetsJs)) return;
         insetsJs = js;
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {   // antes del primer pintado
             if (insetsScript != null) insetsScript.remove();
-            insetsScript = WebViewCompat.addDocumentStartJavaScript(web, js, Collections.singleton(Api.BASE));
+            insetsScript = WebViewCompat.addDocumentStartJavaScript(web, js, Collections.singleton(Flavor.WEB_ORIGIN));
         }
         web.evaluateJavascript(js, null);
     }
+
+    /** «Atrás»: cierra el reproductor, menús y vistas de la web (history); en la raíz, la app pasa a
+     *  segundo plano en vez de cerrarse (la música sigue sonando). Android 13+: OnBackInvokedCallback. */
+    private void setupBack() {
+        if (Build.VERSION.SDK_INT >= 33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
+    }
+
+    private void goBack() {
+        if (web.getVisibility() == View.VISIBLE && web.canGoBack()) web.goBack();
+        else moveTaskToBack(true);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() { goBack(); }
 
     // ------------------------------------------------------------------ WebView y acceso
     private void setupWebView() {
@@ -446,7 +495,6 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setSupportMultipleWindows(false);
         s.setMediaPlaybackRequiresUserGesture(true);   // la web no reproduce: lo hace el servicio
-        // Passkeys (WebAuthn) en el WebView via Credential Manager; requiere assetlinks.json en id.davidsmh.es
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION))
             WebSettingsCompat.setWebAuthenticationSupport(s, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP);
         web.addJavascriptInterface(new Bridge(), "ViniloNative");
@@ -470,37 +518,32 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                String path = u.getPath() == null ? "" : u.getPath();
-                // sesion caducada (oauth2-proxy manda al login): se entra otra vez por Chrome, no en el WebView
-                if (Api.ID_HOST.equals(u.getHost()) || (Api.HOST.equals(u.getHost()) && path.startsWith("/oauth2/sign_in"))) {
-                    showLogin("Tu sesión ha caducado. Vuelve a entrar.");
-                    return true;
-                }
-                if ("https".equals(u.getScheme()) && Api.HOST.equals(u.getHost())) return false;
+                Boolean f = Flavor.overrideUrl(MainActivity.this, u);
+                if (f != null) return f;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
                 return true;
             }
 
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return Flavor.intercept(r);
+            }
+
+            @Override
             public void onPageStarted(WebView v, String url, Bitmap f) {
-                Uri u = Uri.parse(url);
-                String p = u.getPath() == null ? "" : u.getPath();
-                // el puente solo funciona en nuestras paginas (no en las de Pocket ID ni en /oauth2)
-                currentHost = Api.HOST.equals(u.getHost()) && !p.startsWith("/oauth2") ? Api.HOST : String.valueOf(u.getHost());
+                appPage = Flavor.isAppPage(Uri.parse(url));
             }
 
             @Override
             public void onPageFinished(WebView v, String url) {
                 CookieManager.getInstance().flush();
-                Uri u = Uri.parse(url);
-                String p = u.getPath() == null ? "" : u.getPath();
                 if (!insetsJs.isEmpty()) v.evaluateJavascript(insetsJs, null);
-                if (Api.HOST.equals(u.getHost()) && !p.startsWith("/oauth2") && Api.hasSession()) {
+                if (Flavor.isAppPage(Uri.parse(url)) && !Flavor.needsLogin()) {
                     // desde un widget, la pantalla de carga se queda hasta que la web avisa (reveal) de que el
                     // reproductor ya está abierto: así no se ve Inicio antes. Si no avisa en 5 s, se muestra igual.
                     if (openPlayerPending) { openPlayerPending = false; main.postDelayed(MainActivity.this::revealWeb, 5000); }
                     else revealWeb();
-                    flushPending();
+                    Flavor.onPageReady(MainActivity.this);
                     pushState();
                 }
             }
@@ -534,7 +577,7 @@ public class MainActivity extends Activity {
         l.addView(logo, llp);
 
         TextView title = new TextView(this);
-        title.setText("Vinilo");
+        title.setText(Flavor.loginTitle());
         title.setTextColor(getColor(R.color.text));
         title.setTextSize(32);
         title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -543,7 +586,7 @@ public class MainActivity extends Activity {
         l.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Tu música de Jellyfin, y descargas con Tapedeck.\nInicia sesión con Pocket ID para continuar.");
+        sub.setText(Flavor.loginText());
         sub.setTextColor(getColor(R.color.text_dim));
         sub.setTextSize(15);
         sub.setLineSpacing(0, 1.15f);
@@ -552,7 +595,7 @@ public class MainActivity extends Activity {
         l.addView(sub);
 
         loginBtn = new Button(this);
-        loginBtn.setText("Entrar con Pocket ID");
+        loginBtn.setText(Flavor.needsLoginScreen() ? Flavor.loginButton() : "Reintentar");
         loginBtn.setAllCaps(false);
         loginBtn.setTextColor(getColor(R.color.on_accent));
         loginBtn.setTextSize(16);
@@ -562,10 +605,9 @@ public class MainActivity extends Activity {
         g.setCornerRadius(dp(28));
         loginBtn.setBackground(g);
         loginBtn.setStateListAnimator(null);
-        // Pocket ID se abre en Chrome: dentro del WebView las passkeys no funcionan (ver AppLogin)
         loginBtn.setOnClickListener(v -> {
-            AppLogin.start(this, Api.BASE);
-            status.setText("Completa el inicio de sesión en Chrome; volverás aquí solo.");
+            if (Flavor.needsLoginScreen()) Flavor.login(this);
+            else { showLoading(""); loadStart(false); }
         });
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(56));
         blp.leftMargin = blp.rightMargin = dp(8);
@@ -585,46 +627,14 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    /** Envia la descarga que llego por Compartir mientras no habia sesion. */
-    private void flushPending() {
-        final String url = pendingUrl;
-        if (url == null) return;
-        pendingUrl = null;
-        new Thread(() -> {
-            int r = Api.enqueueM4a(url);
-            runOnUiThread(() -> {
-                if (r == Api.AUTH) { pendingUrl = url; return; }
-                Toast.makeText(this, r == Api.OK ? "Descarga M4A en cola ✔" : "No se pudo enviar la descarga", Toast.LENGTH_LONG).show();
-            });
-        }).start();
-    }
-
-    /** Vuelta del login en Chrome: canjear el codigo por la sesion y entrar. */
-    private void completeLogin(Uri data) {
-        showLoading("Entrando…");
-        AppLogin.finish(this, data, Api.BASE, (ok, msg) -> {
-            if (ok) web.loadUrl(HOME_URL);
-            else showLogin(msg);
-        });
-    }
-
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        setIntent(i);
         // app ya abierta: el reproductor se abre al instante (sin animación) mientras Android la trae al frente
         if (i.getBooleanExtra(EXTRA_OPEN_PLAYER, false) && web.getVisibility() == View.VISIBLE)
             web.evaluateJavascript("window.__openPlayer&&window.__openPlayer(true)", null);
-        if (AppLogin.isCallback(i.getData(), LOGIN_SCHEME)) { completeLogin(i.getData()); return; }
-        String u = safePending(i);
-        if (u != null) {
-            pendingUrl = u;
-            if (Api.hasSession()) flushPending();
-        }
-    }
-
-    private static String safePending(Intent i) {
-        String u = i == null ? null : i.getStringExtra(EXTRA_PENDING_URL);
-        return Api.isMediaUrl(u) ? u : null;
+        Flavor.handleIntent(this, i);
     }
 
     private void revealWeb() {
@@ -632,27 +642,21 @@ public class MainActivity extends Activity {
         loginView.setVisibility(View.GONE);
     }
 
-    private void showLoading(String msg) {
+    void setStatus(String msg) { status.setText(msg == null ? "" : msg); }
+
+    void showLoading(String msg) {
         loginView.setVisibility(View.VISIBLE);
         loginBtn.setVisibility(View.GONE);
         spinner.setVisibility(View.VISIBLE);
         status.setText(msg);
     }
 
-    private void showLogin(String msg) {
+    void showLogin(String msg) {
         web.setVisibility(View.INVISIBLE);
         loginView.setVisibility(View.VISIBLE);
         loginBtn.setVisibility(View.VISIBLE);
         spinner.setVisibility(View.GONE);
         status.setText(msg == null ? "" : msg);
-    }
-
-    @Override
-    public void onBackPressed() {
-        // «atras» cierra el reproductor, menus y vistas de la web (history); en la raiz, la app pasa
-        // a segundo plano en vez de cerrarse (la musica sigue sonando)
-        if (web.getVisibility() == View.VISIBLE && web.canGoBack()) web.goBack();
-        else moveTaskToBack(true);
     }
 
     @Override

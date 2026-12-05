@@ -85,15 +85,14 @@ public class PlaybackService extends MediaSessionService {
         super.onCreate();
         instance = this;
         DataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setUserAgent("Vinilo-Android")
+                .setUserAgent("RaspyMusic-Android")
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(30000)
                 .setAllowCrossProtocolRedirects(false);
-        // Anade la cookie de oauth2-proxy (la renueva el WebView) a cada peticion de audio/caratula
+        // Credenciales de cada variante (cookie de Pocket ID o token de Jellyfin) en cada peticion de audio/caratula
         DataSource.Factory withCookie = new ResolvingDataSource.Factory(http, spec -> {
-            if (!Api.HOST.equals(spec.uri.getHost())) return spec;
-            String c = CookieManager.getInstance().getCookie(Api.BASE);
-            return c == null ? spec : spec.withAdditionalHeaders(Collections.singletonMap("Cookie", c));
+            java.util.Map<String, String> h = Flavor.headersFor(spec.uri);
+            return h.isEmpty() ? spec : spec.withAdditionalHeaders(h);
         });
 
         player = new ExoPlayer.Builder(this)
@@ -124,7 +123,7 @@ public class PlaybackService extends MediaSessionService {
                         List<MediaItem> out = new ArrayList<>();
                         for (MediaItem m : items) {
                             Uri u = m.requestMetadata.mediaUri;
-                            if (Api.isOurStream(u)) out.add(m.buildUpon().setUri(u).build());
+                            if (Flavor.isOurStream(u)) out.add(m.buildUpon().setUri(u).build());
                         }
                         return Futures.immediateFuture(out);
                     }
@@ -166,7 +165,7 @@ public class PlaybackService extends MediaSessionService {
                     if (!key.equals(reportedKey)) {
                         reportedKey = key;
                         final String id = cur.mediaId;
-                        if (id.matches("^[0-9a-f]{32}$")) new Thread(() -> Api.post("/api/played/" + id, null)).start();
+                        Flavor.reportPlayed(PlaybackService.this, id);
                     }
                 }
             } catch (Exception ignored) { }

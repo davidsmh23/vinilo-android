@@ -1,19 +1,40 @@
 plugins { id 'com.android.application' }
 
+// Dos variantes de la misma app:
+//  - home: la APK de GitHub (solo para el dueño). Web de vinilo.davidsmh.es tras Pocket ID, Tapedeck y
+//    actualizaciones propias. Mantiene el paquete de siempre para actualizar encima de la instalada.
+//  - play: Raspy Music para Google Play. Interfaz empaquetada, Jellyfin de cada usuario, AdMob y Play Billing.
 android {
     namespace 'es.davidsmh.vinilo'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId 'es.davidsmh.vinilo'
         minSdk 26
-        targetSdk 34
+        targetSdk 36
         versionCode = Integer.parseInt(System.getenv('APP_VERSION_CODE') ?: '1')
         versionName = (System.getenv('APP_VERSION_NAME') ?: '1.0.0').replaceFirst('^v', '')
     }
 
+    buildFeatures { buildConfig true }
+
+    flavorDimensions = ['dist']
+    productFlavors {
+        home {
+            dimension 'dist'
+            applicationId 'es.davidsmh.vinilo'
+        }
+        play {
+            dimension 'dist'
+            applicationId 'es.davidsmh.raspymusic'
+            // IDs de prueba de Google hasta tener la cuenta de AdMob (se cambian por secretos del repo)
+            manifestPlaceholders = [admobAppId: System.getenv('ADMOB_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713']
+            buildConfigField 'String', 'ADMOB_BANNER', '"' + (System.getenv('ADMOB_BANNER_ID') ?: 'ca-app-pub-3940256099942544/9214589741') + '"'
+        }
+    }
+
     signingConfigs {
-        release {
+        release {   // clave de la APK de GitHub (su huella está en assetlinks.json)
             def ks = System.getenv('KEYSTORE_FILE')
             if (ks) {
                 storeFile file(ks)
@@ -22,14 +43,25 @@ android {
                 keyPassword System.getenv('KEY_PASSWORD')
             }
         }
+        upload {    // clave de subida a Google Play (Play re-firma con la suya: Play App Signing)
+            def ks = System.getenv('PLAY_KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('PLAY_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('PLAY_KEY_ALIAS')
+                keyPassword System.getenv('PLAY_KEY_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         release {
-            minifyEnabled false
-            if (System.getenv('KEYSTORE_FILE')) signingConfig signingConfigs.release
+            minifyEnabled false   // la firma la pone cada variante (abajo)
         }
     }
+    productFlavors.play.signingConfig = System.getenv('PLAY_KEYSTORE_FILE') ? signingConfigs.upload : null
+    productFlavors.home.signingConfig = System.getenv('KEYSTORE_FILE') ? signingConfigs.release : null
+
     lint {
         // Media3 marca parte de su API como @UnstableApi; no debe parar la compilacion de release
         disable 'UnsafeOptInUsageError'
@@ -43,9 +75,12 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.webkit:webkit:1.12.1'
-    implementation 'androidx.browser:browser:1.8.0'
-    implementation 'androidx.media3:media3-exoplayer:1.4.1'
-    implementation 'androidx.media3:media3-session:1.4.1'
-    implementation 'androidx.media3:media3-datasource:1.4.1'
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-session:1.8.0'
+    implementation 'androidx.media3:media3-datasource:1.8.0'
+    homeImplementation 'androidx.browser:browser:1.8.0'
+    playImplementation 'com.google.android.gms:play-services-ads:24.5.0'
+    playImplementation 'com.google.android.ump:user-messaging-platform:3.2.0'
+    playImplementation 'com.android.billingclient:billing:8.0.0'
 }

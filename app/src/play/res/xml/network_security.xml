@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Muchos servidores Jellyfin caseros van por http://192.168.x.x:8096: se permite texto claro.
+     Se confía en las CA del sistema y en las que instale el usuario (servidores con CA propia). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

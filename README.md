@@ -1,4 +1,4 @@
-# Vinilo (Android)
+# Raspy Music (Android)
 
 App Android de https://vinilo.davidsmh.es: reproductor de música sobre Jellyfin con las descargas
 de Tapedeck integradas. Inicio de sesión con Pocket ID (passkeys incluidas).

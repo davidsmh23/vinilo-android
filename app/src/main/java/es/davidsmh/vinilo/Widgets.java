@@ -87,8 +87,7 @@ final class Widgets {
         new Thread(() -> {
             try {
                 HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-                String ck = CookieManager.getInstance().getCookie(Api.BASE);
-                if (ck != null) h.setRequestProperty("Cookie", ck);
+                for (java.util.Map.Entry<String, String> e : Flavor.headersFor(android.net.Uri.parse(url)).entrySet()) h.setRequestProperty(e.getKey(), e.getValue());
                 h.setConnectTimeout(8000); h.setReadTimeout(15000);
                 Bitmap b;
                 try (InputStream in = h.getInputStream()) { b = BitmapFactory.decodeStream(in); }
@@ -159,7 +158,7 @@ final class Widgets {
         boolean playing = sp.getBoolean("playing", false);
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         if (layout == R.layout.widget_pill) {
-            v.setTextViewText(R.id.w_title, title != null ? title : "Vinilo");
+            v.setTextViewText(R.id.w_title, title != null ? title : "Raspy Music");
             v.setTextViewText(R.id.w_artist, artist != null ? artist : "Toca para elegir música");
         }
         File art = new File(c.getFilesDir(), "widget_art.png");

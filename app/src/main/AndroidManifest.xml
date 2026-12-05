@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -10,7 +9,8 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Vinilo"
+        android:label="Raspy Music"
+        android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
         <activity
@@ -23,48 +23,26 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- vuelta del inicio de sesión en Chrome (AppLogin): vinilo://auth?code=… -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="vinilo" android:host="auth" />
-            </intent-filter>
-        </activity>
-
-        <!-- «Compartir» desde YouTube Music / YouTube / SoundCloud: encola la descarga en Tapedeck (M4A) -->
-        <activity
-            android:name=".ShareActivity"
-            android:exported="true"
-            android:label="Descargar con Vinilo"
-            android:theme="@style/ShareTheme"
-            android:excludeFromRecents="true"
-            android:taskAffinity="">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
         </activity>
 
         <!-- Widgets de la pantalla de inicio (Material You: colores del fondo de pantalla) -->
-        <receiver android:name=".Widgets$DiscWidget" android:exported="true" android:label="Vinilo · Disco">
+        <receiver android:name=".Widgets$DiscWidget" android:exported="true" android:label="Raspy Music · Disco">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_disc" />
         </receiver>
-        <receiver android:name=".Widgets$CookieWidget" android:exported="true" android:label="Vinilo · Galleta">
+        <receiver android:name=".Widgets$CookieWidget" android:exported="true" android:label="Raspy Music · Galleta">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cookie" />
         </receiver>
-        <receiver android:name=".Widgets$CircleWidget" android:exported="true" android:label="Vinilo · Círculo">
+        <receiver android:name=".Widgets$CircleWidget" android:exported="true" android:label="Raspy Music · Círculo">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_circle" />
         </receiver>
-        <receiver android:name=".Widgets$SunWidget" android:exported="true" android:label="Vinilo · Sol">
+        <receiver android:name=".Widgets$SunWidget" android:exported="true" android:label="Raspy Music · Sol">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sun" />
         </receiver>
-        <receiver android:name=".Widgets$PillWidget" android:exported="true" android:label="Vinilo · Píldora">
+        <receiver android:name=".Widgets$PillWidget" android:exported="true" android:label="Raspy Music · Píldora">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pill" />
         </receiver>
