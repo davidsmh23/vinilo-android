@@ -136,6 +136,7 @@ window.JFB = (() => {
 
   // ---------------------------------------------------------------- las rutas /api/* que usa app.js
   async function api(path, { method = 'GET', body } = {}) {
+    if (S?.local) return window.LOCAL.api(path, { method, body }, true);   // sin servidor: todo lo responde el móvil
     if (!S) throw new Error('Conecta tu servidor Jellyfin');
     const [p, query = ''] = path.split('?'), q = new URLSearchParams(query), seg = p.split('/').filter(Boolean).slice(1);   // ['library'] …
     const [a, b, c] = seg;
@@ -202,7 +203,7 @@ window.JFB = (() => {
   function tellNative() { try { window.ViniloNative?.setServer?.(S ? S.server : '', S ? S.userId : '', S ? S.token : ''); } catch { /* */ } }
   function logout() {
     const s = S; save(null); tellNative(); try { window.ViniloNative?.stop?.(); } catch { /* */ }
-    if (s) fetch(s.server + '/Sessions/Logout', { method: 'POST', headers: { Authorization: authHeader(s.token) } }).catch(() => {});
+    if (s?.token) fetch(s.server + '/Sessions/Logout', { method: 'POST', headers: { Authorization: authHeader(s.token) } }).catch(() => {});
     location.hash = ''; location.reload();
   }
   const normUrl = u => { u = u.trim().replace(/\/+$/, ''); if (!/^https?:\/\//i.test(u)) u = 'http://' + u; return u; };
@@ -228,14 +229,23 @@ window.JFB = (() => {
     if (!el) { el = document.createElement('section'); el.id = 'connect'; el.className = 'connect'; document.body.appendChild(el); }
     el.innerHTML = `<div class="cn-in">
       <img class="cn-logo" src="static/icons/icon.svg" alt="">
-      <h1>JellyMusic</h1><p class="cn-sub">Tu música de Jellyfin, con un reproductor bonito.<br>Conecta tu servidor para empezar.</p>
+      <h1>JellyMusic</h1><p class="cn-sub">Tu música, con un reproductor bonito.<br>Conecta tu servidor Jellyfin o usa la música de tu móvil.</p>
       <form id="cn-url" class="cn-card"><label class="ef"><span>Servidor</span><input name="u" placeholder="https://jellyfin.ejemplo.com" autocomplete="url" inputmode="url" value="${(S?.server || '').replace(/"/g, '')}" required></label>
         <button class="pill solid">Continuar</button></form>
+      ${window.LOCAL?.supported ? '<div class="cn-or"><span>o</span></div><button class="pill" id="cn-local">Usar solo la música de este dispositivo</button>' : ''}
       <div id="cn-login" hidden></div>
       <p class="cn-msg" id="cn-msg">${msg || ''}</p>
       <p class="cn-foot">JellyMusic no está afiliada a Jellyfin. Tus datos van directamente de tu móvil a tu servidor.</p>
     </div>`;
     const m = t => { document.getElementById('cn-msg').textContent = t || ''; };
+    const lb = el.querySelector('#cn-local');
+    if (lb) lb.onclick = async () => {
+      m('');
+      const p = await window.LOCAL.requestPermission();
+      if (p !== 'granted') return m('Sin permiso para leer la música del dispositivo. Actívalo en Ajustes → Apps → JellyMusic → Permisos.');
+      save({ local: true, serverName: 'Este dispositivo' }); tellNative();
+      location.hash = '#/home'; location.reload();
+    };
     el.querySelector('#cn-url').addEventListener('submit', async e => {
       e.preventDefault(); m('Buscando el servidor…');
       let found; try { found = await probe(e.target.u.value); } catch (err) { return m(err.message); }

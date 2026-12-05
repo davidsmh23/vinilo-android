@@ -96,7 +96,7 @@ public class PlaybackService extends MediaSessionService {
         });
 
         player = new ExoPlayer.Builder(this)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(withCookie))
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(new androidx.media3.datasource.DefaultDataSource.Factory(this, withCookie)))
                 .setAudioAttributes(new AudioAttributes.Builder()
                         .setUsage(C.USAGE_MEDIA)
                         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -112,7 +112,7 @@ public class PlaybackService extends MediaSessionService {
         session = new MediaSession.Builder(this, player)
                 .setSessionActivity(open)
                 .setBitmapLoader(new DataSourceBitmapLoader(
-                        MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()), withCookie))
+                        MoreExecutors.listeningDecorator(Executors.newSingleThreadExecutor()), new androidx.media3.datasource.DefaultDataSource.Factory(this, withCookie)))
                 .setCallback(new MediaSession.Callback() {
                     @NonNull
                     @Override
@@ -123,7 +123,7 @@ public class PlaybackService extends MediaSessionService {
                         List<MediaItem> out = new ArrayList<>();
                         for (MediaItem m : items) {
                             Uri u = m.requestMetadata.mediaUri;
-                            if (Flavor.isOurStream(u)) out.add(m.buildUpon().setUri(u).build());
+                            if (Flavor.isOurStream(u) || LocalMusic.isLocal(u)) out.add(m.buildUpon().setUri(u).build());
                         }
                         return Futures.immediateFuture(out);
                     }
@@ -165,7 +165,7 @@ public class PlaybackService extends MediaSessionService {
                     if (!key.equals(reportedKey)) {
                         reportedKey = key;
                         final String id = cur.mediaId;
-                        Flavor.reportPlayed(PlaybackService.this, id);
+                        if (!id.startsWith("loc")) Flavor.reportPlayed(PlaybackService.this, id);   // las locales las cuenta la web
                     }
                 }
             } catch (Exception ignored) { }

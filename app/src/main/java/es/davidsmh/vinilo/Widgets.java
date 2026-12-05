@@ -86,11 +86,15 @@ final class Widgets {
     static void fetchArt(Context c, String url, String id, Runnable done) {
         new Thread(() -> {
             try {
-                HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
-                for (java.util.Map.Entry<String, String> e : Flavor.headersFor(android.net.Uri.parse(url)).entrySet()) h.setRequestProperty(e.getKey(), e.getValue());
-                h.setConnectTimeout(8000); h.setReadTimeout(15000);
                 Bitmap b;
-                try (InputStream in = h.getInputStream()) { b = BitmapFactory.decodeStream(in); }
+                if (url.startsWith("content://")) {   // carátula de una canción del dispositivo
+                    try (InputStream in = c.getContentResolver().openInputStream(android.net.Uri.parse(url))) { b = BitmapFactory.decodeStream(in); }
+                } else {
+                    HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+                    for (java.util.Map.Entry<String, String> e : Flavor.headersFor(android.net.Uri.parse(url)).entrySet()) h.setRequestProperty(e.getKey(), e.getValue());
+                    h.setConnectTimeout(8000); h.setReadTimeout(15000);
+                    try (InputStream in = h.getInputStream()) { b = BitmapFactory.decodeStream(in); }
+                }
                 if (b == null) return;
                 int side = Math.min(b.getWidth(), b.getHeight());
                 Bitmap sq = Bitmap.createScaledBitmap(Bitmap.createBitmap(b, (b.getWidth() - side) / 2, (b.getHeight() - side) / 2, side, side), 300, 300, true);

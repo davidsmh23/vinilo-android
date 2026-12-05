@@ -470,6 +470,13 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .sheet .item .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet .item .meta { color: var(--label2); font-size: 15px; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet .item.danger, .sheet .item.danger svg { color: var(--red); }
+.switch { margin-left: auto; flex: none; position: relative; width: 50px; height: 30px; border-radius: 15px; background: var(--fill2); transition: background .25s; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .2); transition: transform .3s var(--spring); }
+.switch.on { background: #34c759; }
+.switch.on i { transform: translateX(20px); }
+.cn-or { display: flex; align-items: center; gap: 12px; margin: 18px 4px 14px; color: var(--label2); font-size: 14px; }
+.cn-or::before, .cn-or::after { content: ''; flex: 1; height: .5px; background: var(--sep); }
+#cn-local { width: 100%; justify-content: center; }
 .sheet .item.cancel { justify-content: center; font-weight: 600; color: var(--tint); }
 
 /* alerta centrada (pedir un nombre, confirmar) */

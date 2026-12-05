@@ -23,6 +23,7 @@ const NATIVE = window.ViniloNative || null;
 // Versión de Google Play: sin servidor propio, habla con el Jellyfin de cada usuario (raspy-jf.js)
 const JFMODE = !!(window.RASPY_MODE === 'jellyfin' && window.JFB);
 const APP = 'JellyMusic';
+const LOCALONLY = !!(JFMODE && JFB.session?.local);   // versión de Play sin servidor: solo música del dispositivo
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DESKTOP = () => innerWidth >= 960;
 
@@ -85,6 +86,7 @@ function toast(msg, icon = 'check', ms = 2200) {
 }
 
 async function api(path, { method = 'GET', body } = {}) {
+  if (/^\/api\/(fav|played|song|lyrics)\/loc/.test(path)) return LOCAL.api(path, { method, body });   // canciones del dispositivo
   if (JFMODE) return JFB.api(path, { method, body });
   let r;
   try {
@@ -105,7 +107,7 @@ function signIn() {
 // La URL lleva la huella de la carátula en Jellyfin (it): si cambia la portada, cambia la URL y nunca se ve la
 // vieja de la caché. IMGV: portada recién elegida al editar, mientras Jellyfin relee el archivo.
 const IMGV = {};
-const img = (id, s = 300) => { if (!id) return ''; if (IMGV[id]) return IMGV[id]; if (JFMODE) return JFB.img(id, s); const it = L.byId.get(id)?.it; return `/api/img/${id}?s=${s}${it ? '&t=' + it : ''}`; };
+const img = (id, s = 300) => { if (!id) return ''; if (IMGV[id]) return IMGV[id]; if (id.startsWith('loc')) return LOCAL.img(id, s); if (JFMODE) return JFB.img(id, s); const it = L.byId.get(id)?.it; return `/api/img/${id}?s=${s}${it ? '&t=' + it : ''}`; };
 const thumb = (s, cls = 'thumb') => s && s.img ? `<img class="${cls}" src="${img(s.id, 120)}" alt="" loading="lazy" decoding="async">` : `<span class="${cls} ph">${I('music')}</span>`;
 
 /* ================================================================ gestos */
@@ -152,7 +154,8 @@ let PLAYLISTS = null;
 let ME = null;
 
 async function loadLibrary(fresh = false) {
-  const d = await api('/api/library' + (fresh ? '?fresh=1' : ''));
+  let d = await api('/api/library' + (fresh ? '?fresh=1' : ''));
+  if (!LOCALONLY && LOCAL.enabled()) d = LOCAL.merge(d);   // música del dispositivo junto a la de Jellyfin
   L.songs = d.songs; L.byId = new Map(d.songs.map(s => [s.id, s]));
   for (const s of L.songs) { s._q = norm(`${s.title} ${s.artist} ${s.album}`); s.art = s.img; s.img = true; }
   L.albums = d.albums; L.albumById = new Map(d.albums.map(a => [a.id, a]));
@@ -165,6 +168,7 @@ async function loadLibrary(fresh = false) {
 }
 async function loadPlaylists() { PLAYLISTS = await api('/api/playlists'); return PLAYLISTS; }
 const songsOf = ids => ids.map(i => L.byId.get(i)).filter(Boolean);
+window.__libSong = id => L.byId.get(id) || null;
 const durOf = list => list.reduce((t, s) => t + (s.duration || 0), 0);
 
 /* ================================================================ tema */
@@ -200,7 +204,9 @@ const WebEngine = {
   skipTo(i) { this._load(P.queue[i], 0, true); },
   add() {}, move() {}, remove() {}, setRepeat() {},
 };
-const toNative = s => JFMODE
+const toNative = s => s.local
+  ? { id: s.id, title: s.title, artist: s.artist, album: s.album, duration: s.duration, url: s.uri, art: LOCAL.nativeArt(s.id) }
+  : JFMODE
   ? { id: s.id, title: s.title, artist: s.artist, album: s.album, duration: s.duration, url: JFB.stream(s.id), art: JFB.realImg(s.id, 600) }
   : { id: s.id, title: s.title, artist: s.artist, album: s.album, duration: s.duration, url: `${location.origin}/api/stream/${s.id}`, art: `${location.origin}/api/img/${s.id}?s=600${s.it ? '&t=' + s.it : ''}` };   // sin la vista previa local: la APK solo acepta URLs del servidor
 const NativeEngine = {
@@ -363,7 +369,7 @@ window.__viniloState = json => { try { onNativeState(typeof json === 'string' ? 
 function onProgress(fromNative) {
   renderProgress(); syncLyrics();
   const s = P.cur();
-  if (!NATIVE && s && P.dur > 30 && P.pos >= Math.min(P.dur * .5, 240)) {
+  if ((!NATIVE || s?.local) && s && P.dur > 30 && P.pos >= Math.min(P.dur * .5, 240)) {
     const key = P.idx + ':' + s.id;
     if (P.reported !== key) { P.reported = key; api(`/api/played/${s.id}`, { method: 'POST' }).then(() => { s.plays = (s.plays || 0) + 1; }).catch(() => {}); }
   }
@@ -936,6 +942,11 @@ async function toggleFav(s) {
 }
 
 async function addToPlaylistSheet(songs) {
+  if (!LOCALONLY && songs.some(s => s.local)) {
+    songs = songs.filter(s => !s.local);
+    toast('Las canciones del dispositivo no se pueden añadir a playlists de Jellyfin', 'alert', 3500);
+    if (!songs.length) return;
+  }
   openSheet('<div class="sgroup"><div class="s-title">Añadir a una playlist</div><div class="spinner"></div></div>' + cancelGroup, () => {});
   let pls; try { pls = await loadPlaylists(); } catch (e) { closeSheet(); return toast(e.message, 'alert'); }
   if (SW.hidden) return;
@@ -1679,8 +1690,9 @@ async function checkLibrary() {
   let next = JFMODE ? 30000 : 12000;
   try {
     const r = await api('/api/library/sig');
-    if (libSig && r.sig !== libSig) await liveReload();
-    libSig = r.sig;
+    const sig = r.sig + (!LOCALONLY && LOCAL.enabled() ? '|' + LOCAL.sig() : '');
+    if (libSig && sig !== libSig) await liveReload();
+    libSig = sig;
     if (r.busy) next = 3000;   // una descarga recién importada: mirar a menudo hasta que Jellyfin la tenga
   } catch { next = 30000; }
   sigT = setTimeout(checkLibrary, next);
@@ -1722,28 +1734,70 @@ function supportSheet() {
     closeSheet(); if (a.startsWith('tip:')) NATIVE?.buy?.(a.slice(4));
   });
 }
+/* música del dispositivo: interruptor y carpetas (Perfil) */
+const sw = on => `<span class="switch${on ? ' on' : ''}" aria-hidden="true"><i></i></span>`;
+async function reloadEverything(msg) {
+  try { await loadLibrary(true); } catch (e) { return toast(e.message, 'alert'); }
+  HOME = null; libSig = null;
+  for (const pg of Object.values(STACKS).flat()) renderPage(pg);
+  if (msg) toast(msg, 'music', 3000);
+}
+async function toggleLocal() {
+  const on = !LOCAL.settings().on;
+  if (on) {
+    const p = await LOCAL.requestPermission();
+    if (p !== 'granted') return toast('Sin permiso para leer la música. Actívalo en Ajustes → Apps → JellyMusic → Permisos.', 'alert', 4500);
+  }
+  LOCAL.setSettings({ on });
+  await reloadEverything(on ? `${plural(LOCAL.songs().length, 'canción', 'canciones')} del dispositivo añadidas` : 'Música del dispositivo quitada');
+}
+function foldersSheet() {
+  const all = LOCAL.folders(), sel = new Set(LOCAL.settings().folders || []);
+  const render = () => {
+    const none = !sel.size;
+    const ck = on => on ? `<span style="margin-left:auto;color:var(--tint);display:flex">${I('check')}</span>` : '';
+    return `<div class="sgroup"><div class="s-title">Carpetas con música<br><span style="font-weight:400">Elige de dónde leer las canciones</span></div>` +
+      item('all', 'music', 'Todas las carpetas', ck(none)) +
+      all.map((f, i) => item('f:' + i, 'list', esc(f.path.replace(/\/$/, '') || 'Almacenamiento'), `<span class="meta">${f.count}</span>${ck(sel.has(f.path))}`)).join('') +
+      (all.length ? '' : '<div class="footnote">No se ha encontrado música en el dispositivo</div>') +
+      '</div><div class="sgroup"><button class="item cancel" data-a="done">Listo</button></div>';
+  };
+  openSheet(render(), async a => {
+    if (a === 'all') sel.clear();
+    else if (a.startsWith('f:')) { const p = all[+a.slice(2)].path; sel.has(p) ? sel.delete(p) : sel.add(p); }
+    if (a === 'done') { closeSheet(); LOCAL.setSettings({ folders: [...sel] }); return reloadEverything(`${plural(LOCAL.songs().length, 'canción', 'canciones')} del dispositivo`); }
+    SH.innerHTML = render();
+  });
+}
 function accountSheet() {
   const mode = document.documentElement.dataset.theme || 'system';
   const ck = m => m === mode ? `<span style="margin-left:auto;color:var(--tint);display:flex">${I('check')}</span>` : '';
   if (JFMODE) readStore();
-  const who = JFMODE ? `${esc(JFB.session?.userName || '')} · ${esc(JFB.session?.serverName || 'Jellyfin')}` : `${esc(ME?.email || ME?.username || '')} · Pocket ID`;
+  const who = LOCALONLY ? 'Música de este dispositivo' : JFMODE ? `${esc(JFB.session?.userName || '')} · ${esc(JFB.session?.serverName || 'Jellyfin')}` : `${esc(ME?.email || ME?.username || '')} · Pocket ID`;
+  const lset = LOCAL.settings(), lon = lset.on && LOCAL.permission() === 'granted';
+  const localGroup = LOCAL.supported ? '<div class="sgroup">' +
+    (LOCALONLY ? '' : item('local', 'music', 'Música del dispositivo', sw(lon))) +
+    (lon || LOCALONLY ? item('folders', 'list', 'Carpetas', `<span class="meta">${lset.folders?.length ? plural(lset.folders.length, 'carpeta', 'carpetas') : 'Todas'}</span>`) : '') + '</div>' : '';
   const shop = JFMODE && NATIVE?.buy ? '<div class="sgroup">' +
     (STORE.adsRemoved ? item('noop', 'check', 'Sin anuncios', '<span class="meta">Comprado</span>') : item('noads', 'x', 'Quitar anuncios', `<span class="meta">${esc(price('remove_ads') || '0,99 €')}</span>`)) +
     item('support', 'heartF', `Apoyar ${APP}`) +
     (STORE.privacy ? item('privacy', 'info', 'Privacidad de los anuncios') : '') + '</div>' : '';
   openSheet(`<div class="sgroup"><div class="s-head"><span class="avatar" style="width:48px;height:48px;font-size:20px">${avatarInner()}</span><div class="r-text"><div class="r-title">${esc(ME?.name || '')}</div><div class="r-sub">${who}</div></div></div>
-    ${item('t:system', 'auto', 'Apariencia automática', ck('system'))}${item('t:light', 'sun', 'Claro', ck('light'))}${item('t:dark', 'moon', 'Oscuro', ck('dark'))}</div>${shop}
+    ${item('t:system', 'auto', 'Apariencia automática', ck('system'))}${item('t:light', 'sun', 'Claro', ck('light'))}${item('t:dark', 'moon', 'Oscuro', ck('dark'))}</div>${localGroup}${shop}
     <div class="sgroup">${item('refresh', 'refresh', 'Actualizar biblioteca', `<span class="meta">${plural(L.songs.length, 'canción', 'canciones')}</span>`)}
     ${NATIVE?.checkUpdate && (!NATIVE.canUpdate || NATIVE.canUpdate()) ? item('ver', 'info', 'Buscar actualizaciones', `<span class="meta">v${esc(NATIVE.version())}</span>`) : NATIVE?.version ? item('noop', 'info', 'Versión', `<span class="meta">v${esc(NATIVE.version())}</span>`) : ''}
-    ${JFMODE ? item('logout', 'logout', 'Desconectar del servidor') : item('logout', 'logout', 'Cerrar sesión')}</div>` + cancelGroup,
+    ${LOCALONLY ? item('logout', 'logout', 'Conectar un servidor Jellyfin') : JFMODE ? item('logout', 'logout', 'Desconectar del servidor') : item('logout', 'logout', 'Cerrar sesión')}</div>` + cancelGroup,
   async a => {
     if (a.startsWith('t:')) { applyTheme(a.slice(2)); closeSheet(); }
     if (a === 'refresh') { closeSheet(); toast('Actualizando biblioteca…', 'refresh'); try { await loadLibrary(true); HOME = null; toast(plural(L.songs.length, 'canción', 'canciones'), 'check'); Object.values(STACKS).flat().forEach(p => renderPage(p)); } catch (e) { toast(e.message, 'alert'); } }
     if (a === 'ver') { closeSheet(); NATIVE?.checkUpdate?.(); }
     if (a === 'noads') { closeSheet(); NATIVE?.buy?.('remove_ads'); }
     if (a === 'support') supportSheet();
+    if (a === 'local') { closeSheet(); toggleLocal(); }
+    if (a === 'folders') foldersSheet();
     if (a === 'privacy') { closeSheet(); NATIVE?.privacyOptions?.(); }
     if (a === 'logout') {
+      if (LOCALONLY) { JFB.logout(); return; }
       if (JFMODE) { if (await confirmDialog('¿Desconectar?', 'Tendrás que volver a conectar tu servidor Jellyfin.', 'Desconectar')) JFB.logout(); return; }
       if (NATIVE?.logout) NATIVE.logout(); else location.href = '/oauth2/sign_out?rd=' + encodeURIComponent('/');
     }

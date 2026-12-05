@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
     static final String EXTRA_PENDING_URL = "pending_url";
     static final String EXTRA_OPEN_PLAYER = "open_player";   // desde un widget: abrir la pantalla de reproducción
     private static final int REQ_FILE = 41;
+    private static final int REQ_AUDIO = 42;   // permiso para leer la música del dispositivo
     private android.webkit.ValueCallback<Uri[]> fileCallback;
     private boolean openPlayerPending;
 
@@ -228,13 +229,13 @@ public class MainActivity extends Activity {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 Uri uri = Uri.parse(o.optString("url"));
-                if (!Flavor.isOurStream(uri)) continue;
+                if (!Flavor.isOurStream(uri) && !LocalMusic.isLocal(uri)) continue;
                 MediaMetadata.Builder md = new MediaMetadata.Builder()
                         .setTitle(o.optString("title"))
                         .setArtist(o.optString("artist"))
                         .setAlbumTitle(o.optString("album"));
                 String art = o.optString("art");
-                if (!art.isEmpty() && Flavor.isOurImage(Uri.parse(art))) md.setArtworkUri(Uri.parse(art));
+                if (!art.isEmpty() && (Flavor.isOurImage(Uri.parse(art)) || LocalMusic.isLocal(Uri.parse(art)))) md.setArtworkUri(Uri.parse(art));
                 out.add(new MediaItem.Builder()
                         .setMediaId(o.optString("id"))
                         .setUri(uri)
@@ -349,6 +350,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void reveal() { if (ours()) main.post(MainActivity.this::revealWeb); }
 
         @JavascriptInterface public void sessionExpired() { if (ours() && Flavor.needsLoginScreen()) main.post(() -> showLogin("La sesión ha caducado. Vuelve a entrar.")); }
+
+        // ---- música del dispositivo (ver LocalMusic y static/local.js)
+        @JavascriptInterface public String localPermission() { return LocalMusic.hasPermission(MainActivity.this) ? "granted" : "denied"; }
+        @JavascriptInterface public void requestLocalPermission() {
+            if (!ours()) return;
+            main.post(() -> {
+                if (LocalMusic.hasPermission(MainActivity.this)) { pushToWeb("window.__localPerm&&window.__localPerm('granted')"); return; }
+                requestPermissions(new String[]{ LocalMusic.permissionName() }, REQ_AUDIO);
+            });
+        }
+        @JavascriptInterface public String localFolders() { return ours() ? LocalMusic.folders(MainActivity.this) : "[]"; }
+        @JavascriptInterface public String localSongs(String folders) { return ours() ? LocalMusic.songs(MainActivity.this, folders) : "[]"; }
+        @JavascriptInterface public String localSig(String folders) { return ours() ? LocalMusic.sig(MainActivity.this, folders) : ""; }
 
         // ---- servidor Jellyfin del usuario y tienda (solo hacen algo en la versión de Google Play)
         @JavascriptInterface public void setServer(String server, String userId, String token) { if (ours()) Flavor.setServer(MainActivity.this, server, userId, token); }
@@ -526,6 +540,7 @@ public class MainActivity extends Activity {
 
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (LocalMusic.HOST.equals(r.getUrl().getHost())) return LocalMusic.serve(MainActivity.this, r.getUrl());   // carátulas locales
                 return Flavor.intercept(r);
             }
 
@@ -657,6 +672,18 @@ public class MainActivity extends Activity {
         loginBtn.setVisibility(View.VISIBLE);
         spinner.setVisibility(View.GONE);
         status.setText(msg == null ? "" : msg);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, @NonNull String[] perms, @NonNull int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != REQ_AUDIO) return;
+        boolean ok = res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        // denegado «para siempre»: Android ya no muestra el diálogo; se abren los ajustes de la app
+        if (!ok && !shouldShowRequestPermissionRationale(LocalMusic.permissionName())) {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) { }
+        }
+        pushToWeb("window.__localPerm&&window.__localPerm('" + (ok ? "granted" : "denied") + "')");
     }
 
     @Override
