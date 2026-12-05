@@ -727,14 +727,17 @@ gesture($('#queue'), {
 sortable($('#queue'), $('#queue'), (f, t) => moveInQueue(f + qStart, t + qStart));
 
 /* arrastrar para reordenar (cola y playlists): por el asa ≡ */
-function sortable(container, scroller, onDrop) {
-  container.addEventListener('pointerdown', e => {
-    const h = e.target.closest('.handle'); if (!h || !container.contains(h)) return;
-    const wrap = h.closest('.row-wrap'); const rows = $$('.row-wrap', container); const from = rows.indexOf(wrap); if (from < 0) return;
-    e.preventDefault(); haptic('long');
-    const H = wrap.getBoundingClientRect().height, y0 = e.clientY, sc = () => scroller === window ? scrollY : scroller.scrollTop, s0 = sc();
+// Reordenar una lista arrastrando. Con el asa ≡ empieza al momento; con { hold: true }, también manteniendo
+// pulsada la fila (~0,35 s sin mover el dedo). Mientras se arrastra no hay scroll (touchmove cancelado).
+function sortable(container, scroller, onDrop, { hold = false } = {}) {
+  let dragging = false;
+  container.addEventListener('touchmove', e => { if (dragging) e.preventDefault(); }, { passive: false });
+  const start = (wrap, pointerId, y0, cap) => {
+    const rows = $$('.row-wrap', container); const from = rows.indexOf(wrap); if (from < 0) return;
+    dragging = true; haptic('long');
+    const H = wrap.getBoundingClientRect().height, sc = () => scroller === window ? scrollY : scroller.scrollTop, s0 = sc();
     let to = from, lastY = y0, raf = 0;
-    wrap.classList.add('dragging'); h.setPointerCapture(e.pointerId);
+    wrap.classList.add('dragging'); try { cap.setPointerCapture(pointerId); } catch { /* */ }
     rows.forEach(r => { r.style.contentVisibility = 'visible'; if (r !== wrap) r.style.transition = 'transform .25s var(--spring)'; });
     const layout = () => {
       const dy = lastY - y0 + (sc() - s0);
@@ -750,15 +753,29 @@ function sortable(container, scroller, onDrop) {
       raf = requestAnimationFrame(auto);
     };
     raf = requestAnimationFrame(auto);
+    layout();
     const move = ev => { lastY = ev.clientY; layout(); };
     const up = () => {
-      cancelAnimationFrame(raf); h.removeEventListener('pointermove', move);
+      cancelAnimationFrame(raf); cap.removeEventListener('pointermove', move);
       rows.forEach(r => { r.style.transform = ''; r.style.transition = ''; r.style.contentVisibility = ''; });
       wrap.classList.remove('dragging');
+      setTimeout(() => { dragging = false; }, 0);
       if (to !== from) onDrop(from, to);
     };
-    h.addEventListener('pointermove', move);
-    h.addEventListener('pointerup', up, { once: true }); h.addEventListener('pointercancel', up, { once: true });
+    cap.addEventListener('pointermove', move);
+    cap.addEventListener('pointerup', up, { once: true }); cap.addEventListener('pointercancel', up, { once: true });
+  };
+  container.addEventListener('pointerdown', e => {
+    const h = e.target.closest('.handle');
+    if (h && container.contains(h)) { e.preventDefault(); return start(h.closest('.row-wrap'), e.pointerId, e.clientY, h); }
+    if (!hold || e.target.closest('.more, button')) return;
+    const wrap = e.target.closest('.row-wrap'); if (!wrap || !container.contains(wrap)) return;
+    const x0 = e.clientX, y0 = e.clientY, row = wrap.querySelector('.row');
+    let timer = 0;
+    const cancel = () => { clearTimeout(timer); row?.removeEventListener('pointermove', mv); row?.removeEventListener('pointerup', cancel); row?.removeEventListener('pointercancel', cancel); };
+    const mv = ev => { if (Math.abs(ev.clientX - x0) > 8 || Math.abs(ev.clientY - y0) > 8) cancel(); };
+    row.addEventListener('pointermove', mv); row.addEventListener('pointerup', cancel); row.addEventListener('pointercancel', cancel);
+    timer = setTimeout(() => { cancel(); container._held = Date.now(); start(wrap, e.pointerId, y0, row); }, 350);
   });
 }
 
@@ -1020,7 +1037,7 @@ function makePage(hash, tab) {
   STACK_EL.appendChild(el);
   return pg;
 }
-const VIEWS = () => ({ home: vHome, library: vLibrary, album: vAlbum, artist: vArtist, genre: vGenre, playlist: vPlaylist, search: vSearch, downloads: vDownloads });
+const VIEWS = () => ({ mix: vMix, home: vHome, library: vLibrary, album: vAlbum, artist: vArtist, genre: vGenre, playlist: vPlaylist, search: vSearch, downloads: vDownloads });
 async function renderPage(pg) {
   const [, sec = 'home', a, b] = pg.hash.split('/');
   pg._actions = {};
@@ -1173,7 +1190,7 @@ function songList(songs, opts = {}) {
   requestAnimationFrame(() => {
     const el = document.getElementById(id); if (!el) return;
     el._songs = songs; el._opts = opts;
-    if (opts.sortable) sortable(el, el.closest('.page'), opts.onMove);
+    if (opts.sortable || opts.holdSort) sortable(el, el.closest('.page'), opts.onMove, { hold: !!opts.holdSort });
     lazyFill(el, songs.length, FIRST, (i, n) => songs.slice(i, n).map((s, k) => songRow(s, i + k, opts)).join(''));
   });
   return html;
@@ -1196,6 +1213,7 @@ STACK_EL.addEventListener('click', e => {
   if (b) { const fn = b.closest('.page')?._pg?._actions?.[b.dataset.a]; if (fn) { haptic(); fn(b); } return; }
   const row = e.target.closest('.row'); if (!row || e.target.closest('.handle')) return;
   const c = rowCtx(row); if (!c) return;
+  if (c.list._held && Date.now() - c.list._held < 1500 && !e.target.closest('[data-act="more"]')) { c.list._held = 0; return; }
   if (e.target.closest('[data-act="more"]')) return songMenu(c.s, c.o.menuCtx ? c.o.menuCtx(c.i) : {});
   haptic();
   if (c.o.onPlay) c.o.onPlay(c.i); else playList(c.list._songs, c.i);
@@ -1204,6 +1222,7 @@ STACK_EL.addEventListener('contextmenu', e => {
   const card = e.target.closest('.card[data-sid]');
   if (card) { e.preventDefault(); const s = L.byId.get(card.dataset.sid); if (s) songMenu(s); return; }
   const row = e.target.closest('.row'); const c = row && rowCtx(row); if (!c) return;
+  if (c.o.holdSort) { e.preventDefault(); return; }   // en playlists propias, mantener pulsado = reordenar (el menú, en «⋯»)
   e.preventDefault(); row.classList.add('held'); setTimeout(() => row.classList.remove('held'), 400);
   songMenu(c.s, Object.assign({ play: () => (c.o.onPlay ? c.o.onPlay(c.i) : playList(c.list._songs, c.i)) }, c.o.menuCtx ? c.o.menuCtx(c.i) : {}));
 });
@@ -1376,7 +1395,7 @@ async function vHome(_a, _b, view) {
     <div class="footnote">${plural(L.songs.length, 'canción', 'canciones')} · ${plural(L.albums.length, 'álbum', 'álbumes')} · ${favs.length} en Favoritos</div>`;
   wireActions(view, {
     mixall: () => playList(L.songs, 0, { shuffle: true }), favs: () => go('#/library/favs'),
-    mix: b => { const m = H.mixes[+b.dataset.i]; if (m) playList(m.songs, 0, { open: true }); },
+    mix: b => go(`#/mix/${b.dataset.i}`),
     playsec: b => playList(Q[b.dataset.k] || [], 0),
     recent: b => playList(recent, +b.dataset.i),   // tocar una: suena y siguen las demás recientes
     recentAll: () => { store.set('sort:songs', 'added'); },
@@ -1475,6 +1494,31 @@ function groupMenu(name, songs) {
 }
 
 /* ---------------------------------------------------------------- Playlists */
+/* ---------------------------------------------------------------- una mezcla de «Hecho para ti», como una playlist */
+async function vMix(i, _b, view) {
+  if (!HOME || HOME.n !== L.songs.length) HOME = buildHome();
+  const m = HOME.mixes[+i];
+  if (!m) { setHeader(view, 'Mezcla'); view.innerHTML = `<div class="empty" style="margin-top:20vh">${I('playlist')}<b>Esta mezcla ya no existe</b>Las mezclas cambian cada vez que abres la app</div>`; return; }
+  setHeader(view, m.title, { right: moreBtn });
+  const songs = m.songs;
+  view.innerHTML = `<div class="hero"><div class="h-art"><span class="mix-art big" style="--h:${m.hue}">${m.cover?.img ? `<img src="${img(m.cover.id, 600)}" alt="">` : ''}<span class="mix-name">${esc(m.title)}</span></span></div>
+    <div><h2>${esc(m.title)}</h2><div class="h-sub">${esc(m.sub)} · ${plural(songs.length, 'canción', 'canciones')} · ${fmtLong(durOf(songs))}</div></div></div>
+    ${pills()}${songList(songs, { onPlay: k => playList(songs, k) })}`;
+  markNowPlaying();
+  wireActions(view, {
+    play: () => playList(songs, 0), shuffle: () => playList(songs, 0, { shuffle: true }),
+    more: () => openSheet(`<div class="sgroup"><div class="s-title">${esc(m.title)}</div>` + item('queue', 'playLast', 'Reproducir al final') +
+      (LOCALONLY || !songs.some(s => s.local) ? item('save', 'playlist', 'Guardar como playlist') : '') + '</div>' + cancelGroup, async a => {
+      if (a === 'queue') { closeSheet(); addToQueue(songs); }
+      if (a === 'save') {
+        closeSheet();
+        const name = await promptDialog('Guardar como playlist', '', `${m.title} · ${new Date().toLocaleDateString('es', { day: 'numeric', month: 'short' })}`, 'Guardar'); if (!name) return;
+        try { await api('/api/playlists', { method: 'POST', body: { name, ids: songs.map(s => s.id) } }); PLAYLISTS = null; plVersion++; toast(`Guardada «${name}»`, 'playlist'); } catch (e) { toast(e.message, 'alert'); }
+      }
+    }),
+  });
+}
+
 async function vPlaylists(view) {
   setHeader(view, 'Playlists');
   view.innerHTML = lt('Playlists') + '<div class="spinner"></div>';
@@ -1503,13 +1547,17 @@ async function vPlaylist(id, _b, view) {
     const art = meta.img ? `<img src="${img(id, 600)}" alt="">` : mos.length >= 4 ? `<div class="mosaic">${mos.map(s => `<img src="${img(s.id, 300)}" alt="">`).join('')}</div>` : mos.length ? `<img src="${img(mos[0].id, 600)}" alt="">` : `<div class="ph" style="width:100%;height:100%">${I('playlist')}</div>`;
     view.innerHTML = `<div class="hero"><div class="h-art">${art}</div><div><h2>${esc(meta.name)}</h2><div class="h-sub">${plural(items.length, 'canción', 'canciones')}${items.length ? ' · ' + fmtLong(durOf(items)) : ''}</div></div></div>
       ${editing ? `<div class="pills" style="grid-template-columns:1fr"><button class="pill solid" data-a="edit">${I('check')}Hecho</button></div><div class="footnote" style="padding-top:0">Arrastra ≡ para cambiar el orden</div>`
-        : items.length ? pills() : `<div class="empty">${I('playlist')}<b>Playlist vacía</b>Mantén pulsada una canción y elige «Añadir a una playlist»</div>`}
+        : items.length ? pills() + (d.editable && items.length > 1 ? '<div class="footnote" style="padding-top:0">Mantén pulsada una canción para moverla</div>' : '') : `<div class="empty">${I('playlist')}<b>Playlist vacía</b>Mantén pulsada una canción y elige «Añadir a una playlist»</div>`}
       ${songList(items, {
-        handle: editing, sortable: editing,
+        handle: editing, sortable: editing, holdSort: d.editable && !editing && items.length > 1,
         onMove: async (f, t) => {
           const [s] = items.splice(f, 1); items.splice(t, 0, s); render();
-          try { await api(`/api/playlists/${id}/order`, { method: 'PUT', body: { ids: items.map(x => x.id) } }); }
-          catch (e) { toast(e.message, 'alert'); rerender(view); }
+          try {
+            await api(`/api/playlists/${id}/order`, { method: 'PUT', body: { ids: items.map(x => x.id) } });
+            // Jellyfin vuelve a crear las entradas al reordenar: se refrescan sus ids (para «Quitar de esta playlist»)
+            const fresh = await api(`/api/playlists/${id}`);
+            if (fresh.items.length === items.length) fresh.items.forEach((it, k) => { if (items[k].id === it.id) items[k].entryId = it.entryId; });
+          } catch (e) { toast(e.message, 'alert'); rerender(view); }
         },
         onPlay: i => playList(items, i),
         menuCtx: i => ({ playlist: id, editable: d.editable, onRemove: () => removeAt(i) }),
