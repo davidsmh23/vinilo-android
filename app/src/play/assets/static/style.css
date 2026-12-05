@@ -22,7 +22,7 @@
   --tint: #ff2d55;
   --tint-soft: rgba(255, 45, 85, .12);
   --green: #34c759; --orange: #ff9500; --purple: #af52de; --red: #ff3b30;
-  --glass: rgba(250, 250, 252, .78);
+  --glass: rgba(250, 250, 252, .78); --glass-solid: rgba(248, 248, 250, .96);
   --glass-line: rgba(0, 0, 0, .06);
   --shadow: 0 8px 30px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .06);
   --sat: env(safe-area-inset-top, 0px);
@@ -41,7 +41,7 @@
     --sep: rgba(84, 84, 88, .55); --fill: rgba(120, 120, 128, .24); --fill2: rgba(120, 120, 128, .32);
     --tint: #ff375f; --tint-soft: rgba(255, 55, 95, .18);
     --green: #30d158; --orange: #ff9f0a; --purple: #bf5af2; --red: #ff453a;
-    --glass: rgba(30, 30, 32, .72); --glass-line: rgba(255, 255, 255, .08);
+    --glass: rgba(30, 30, 32, .72); --glass-solid: rgba(34, 34, 36, .95); --glass-line: rgba(255, 255, 255, .08);
     --shadow: 0 8px 30px rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .4);
     color-scheme: dark;
   }
@@ -52,7 +52,7 @@
   --sep: rgba(84, 84, 88, .55); --fill: rgba(120, 120, 128, .24); --fill2: rgba(120, 120, 128, .32);
   --tint: #ff375f; --tint-soft: rgba(255, 55, 95, .18);
   --green: #30d158; --orange: #ff9f0a; --purple: #bf5af2; --red: #ff453a;
-  --glass: rgba(30, 30, 32, .72); --glass-line: rgba(255, 255, 255, .08);
+  --glass: rgba(30, 30, 32, .72); --glass-solid: rgba(34, 34, 36, .95); --glass-line: rgba(255, 255, 255, .08);
   --shadow: 0 8px 30px rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .4);
   color-scheme: dark;
 }
@@ -135,55 +135,32 @@ body.has-mini .page { padding-bottom: calc(var(--tab-h) + 66px + var(--sabx) + 4
 .lt-sub { padding: 0 20px 12px; margin-top: -6px; color: var(--label2); font-size: 15px; }
 
 /* ------------------------------------------------------------ dock: minirreproductor + pestañas flotantes
-   Rendimiento: las piezas de cristal (backdrop-filter) NO cambian nunca de tamaño ni de posición en el
-   diseño. Recogerlo al bajar por una lista solo anima propiedades que hace la GPU sin recalcular nada:
-   clip-path (la cápsula se recorta hasta el círculo de la pestaña activa, el minirreproductor se
-   estrecha), translate/scale (cada pieza a su sitio) y opacity. Antes se animaban left/right/height/width
-   y en cada fotograma había que rehacer el diseño y volver a crear las capas desenfocadas.
-   Las sombras van en capas aparte (.dsh) sin desenfoque, porque clip-path también recortaría la sombra. */
+   Todas las piezas están colocadas con coordenadas absolutas, así el paso al estado «recogido» es una
+   transformación continua (posición, tamaño, opacidad) con el mismo muelle que el resto de la app:
+   la cápsula se estrecha hasta un círculo con la pestaña activa, el resto de pestañas se desvanece,
+   la lupa encoge y el minirreproductor baja a colocarse entre ambos. Nada salta con display:none. */
 .dock {
-  --dk: .5s var(--spring); --gap: 14px; --min: 52px; --d: calc(var(--min) + 10px);
+  --dk: .55s var(--spring); --gap: 14px; --min: 52px;
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; pointer-events: none;
   height: calc(var(--sabx) + 10px + var(--tab-h) + 8px + 58px);
   transition: opacity .35s, transform .5s var(--spring);
-  contain: layout style;
+  contain: layout style;   /* lo que cambia dentro del dock no recalcula la página */
 }
+/* Mientras se recoge o despliega (.anim, ~0,6 s) el cristal no desenfoca: rehacer el desenfoque de una pieza
+   que cambia de tamaño en cada fotograma era lo caro. En reposo se ve exactamente igual que siempre. */
+.dock.anim .glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--glass-solid); }
+.mini-text { contain: layout paint; }
 .dock > *, .dock-row > * { pointer-events: auto; }
 .dock-row { display: contents; }
 .glass {
   background: var(--glass); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
   box-shadow: 0 4px 18px rgba(0, 0, 0, .12), inset 0 0 0 .5px var(--glass-line);
 }
-.dock .glass { box-shadow: inset 0 0 0 .5px var(--glass-line); }
-.tabbar, .mini, .search-orb { contain: layout paint style; will-change: clip-path, translate; }
-/* El cristal va en dos capas FIJAS por pieza (desplegada .gl-x y recogida .gl-c) que se funden: en el WebView
-   de Android clip-path no recorta el backdrop-filter y el cristal grande se quedaba a la vista («burbuja»). */
-.gl { position: absolute; z-index: -1; pointer-events: none; background: var(--glass);
-  backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
-  box-shadow: inset 0 0 0 .5px var(--glass-line); transition: opacity .28s, transform var(--dk); }
-.tabbar > .gl-x { inset: 0; border-radius: 31px; transform-origin: 0 100%; }
-.tabbar > .gl-c { left: 0; bottom: 0; width: var(--min); height: var(--min); border-radius: 50%; opacity: 0; }
-.mini > .gl-x { inset: 0; border-radius: 29px; }
-.mini > .gl-c { top: 3px; bottom: 3px; left: var(--d); right: var(--d); border-radius: 26px; opacity: 0; }
-.dock.min .gl-x { opacity: 0; transform: scale(.85, .9); }
-.dock.min .tabbar > .gl-x { transform: scale(.4, .85); }
-.dock.min .gl-c { opacity: 1; }
-
-/* sombras (debajo del cristal); solo cambian transform/opacity */
-.dsh { position: absolute; z-index: -1; pointer-events: none !important; border-radius: 31px; box-shadow: 0 4px 18px rgba(0, 0, 0, .12);
-  transition: transform var(--dk), opacity .3s; transform-origin: 0 100%; }
-.dsh-tabs { left: var(--gap); bottom: calc(var(--sabx) + 10px); height: var(--tab-h); width: calc(100% - 2 * var(--gap) - var(--tab-h) - 10px); }
-.dsh-orb { right: var(--gap); bottom: calc(var(--sabx) + 10px); width: var(--tab-h); height: var(--tab-h); border-radius: 50%; transform-origin: 100% 100%; }
-.dsh-mini { left: var(--gap); right: var(--gap); bottom: calc(var(--sabx) + 10px + var(--tab-h) + 8px); height: 58px; border-radius: 29px; transform-origin: 50% 50%; }
-.dsh-tabc { left: var(--gap); bottom: calc(var(--sabx) + 10px); width: var(--min); height: var(--min); border-radius: 50%; opacity: 0; }
-.dsh-minic { left: calc(var(--gap) + var(--d)); right: calc(var(--gap) + var(--d)); bottom: calc(var(--sabx) + 13px); height: calc(var(--min) - 6px); border-radius: 26px; opacity: 0; }
-#mini[hidden] ~ .dsh-mini, #mini[hidden] ~ .dsh-minic { opacity: 0 !important; }
-
+.tabbar, .mini, .search-orb { contain: layout paint style; }
 .tabbar {
   position: absolute; left: var(--gap); right: calc(var(--gap) + var(--tab-h) + 10px); bottom: calc(var(--sabx) + 10px);
   height: var(--tab-h); border-radius: 31px; overflow: hidden;
-  clip-path: inset(0 0 0 0 round 31px);
-  transition: clip-path var(--dk);
+  transition: right var(--dk), height var(--dk);
 }
 .tabs-in {
   position: absolute; left: 4px; top: 4px; bottom: 4px;
@@ -200,7 +177,7 @@ body.has-mini .page { padding-bottom: calc(var(--tab-h) + 66px + var(--sabx) + 4
 .search-orb {
   position: absolute; right: var(--gap); bottom: calc(var(--sabx) + 10px); width: var(--tab-h); height: var(--tab-h);
   border-radius: 50%; display: grid; place-items: center; color: var(--label);
-  transform-origin: 100% 100%; transition: scale var(--dk), transform .2s;
+  transition: width var(--dk), height var(--dk), transform .2s;
 }
 .search-orb.on { color: var(--tint); }
 .search-orb:active { transform: scale(.9); }
@@ -209,37 +186,31 @@ body.has-mini .page { padding-bottom: calc(var(--tab-h) + 66px + var(--sabx) + 4
   position: absolute; left: var(--gap); right: var(--gap); bottom: calc(var(--sabx) + 10px + var(--tab-h) + 8px);
   display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 6px 0 7px;
   border-radius: 29px; overflow: hidden; touch-action: none; cursor: pointer;
-  clip-path: inset(0 0 0 0 round 29px);
-  transition: clip-path var(--dk), translate var(--dk), opacity .3s;
+  transition: left var(--dk), right var(--dk), bottom var(--dk), height var(--dk), opacity .3s;
 }
 .mini[hidden] { display: flex !important; opacity: 0; pointer-events: none; transform: translateY(20px); }
-.mini-art { width: 44px; height: 44px; border-radius: 22px; overflow: hidden; background: var(--fill); flex: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); transition: translate var(--dk), scale var(--dk); }
+.mini-art { width: 44px; height: 44px; border-radius: 22px; overflow: hidden; background: var(--fill); flex: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); transition: width var(--dk), height var(--dk); }
 .mini-art img { width: 100%; height: 100%; object-fit: cover; }
-.mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; clip-path: inset(0 0 0 0); transition: translate var(--dk), clip-path var(--dk), transform .3s var(--ease), opacity .3s; }
+.mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .mini-text b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-text small { font-size: 13px; color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .15s, background .15s, translate var(--dk), scale var(--dk), opacity .25s; }
+.mini-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .15s, background .15s, width var(--dk), opacity .25s; }
 .mini-btn:active { transform: scale(.85); background: var(--fill); }
 .mini-btn svg { width: 26px; height: 26px; }
-.mini-progress { position: absolute; left: 22px; right: 22px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--fill); transition: opacity .25s; }
+.mini-progress { position: absolute; left: 22px; right: 22px; bottom: 3px; height: 2px; border-radius: 1px; background: var(--fill); }
 .mini-progress i { display: block; height: 100%; width: 100%; border-radius: 1px; background: var(--label2); transform-origin: 0 50%; transform: scaleX(0); }
 
 /* recogido (al bajar por una lista) */
-.dock.min .tabbar { clip-path: inset(calc(100% - var(--min)) calc(100% - var(--min)) 0 0 round calc(var(--min) / 2)); }
+.dock.min .tabbar { right: calc(100% - var(--gap) - var(--min)); height: var(--min); }
 .dock.min .tabs-in { transform: translateX(calc(var(--min) / 2 - 4px - var(--act-c, 0px))); }
 .dock.min .tab:not(.on) { opacity: 0; pointer-events: none; }
 .dock.min .tab span { opacity: 0; transform: translateY(4px); }
-.dock.min .tab svg { transform: translateY(12px); }
+.dock.min .tab svg { transform: translateY(6px); }
 .dock.min .tab-ind { opacity: 0; }
-.dock.min .dsh-tabs, .dock.min .dsh-tabc, .dock.min .dsh-minic { opacity: 1; }
-.dock.min .search-orb { scale: calc(52 / 62); }
-.dock.min .dsh-orb { transform: scale(calc(52 / 62)); }
-.dock.min .mini { translate: 0 calc(var(--tab-h) + 11px); clip-path: inset(3px var(--d) 3px var(--d) round 26px); }
-.dock.min .mini-art { translate: var(--d) 0; scale: calc(38 / 44); }
-.dock.min .mini-text { translate: var(--d) 0; clip-path: inset(0 calc(2 * var(--d) - 54px) 0 0); }
-.dock.min #mini-play { translate: calc(54px - var(--d)) 0; }
-.dock.min #mini-next { opacity: 0; scale: .6; pointer-events: none; }
-.dock.min .mini-progress { opacity: 0; }
+.dock.min .search-orb { width: var(--min); height: var(--min); }
+.dock.min .mini { left: calc(var(--gap) + var(--min) + 10px); right: calc(var(--gap) + var(--min) + 10px); bottom: calc(var(--sabx) + 10px); height: var(--min); }
+.dock.min .mini-art { width: 38px; height: 38px; }
+.dock.min #mini-next { width: 0; opacity: 0; pointer-events: none; }
 
 /* ------------------------------------------------------------ listas agrupadas */
 .section-h { display: flex; align-items: baseline; justify-content: space-between; padding: 22px 20px 8px; }
@@ -555,11 +526,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
   .stack { left: 240px; }
   .rail { position: absolute; left: 0; top: 0; bottom: 0; width: 240px; }
   .dock { left: 240px; display: flex; flex-direction: column; align-items: center; }
-  .tabbar, .search-orb, .dsh { display: none; }
-  .dock.min .mini { translate: none; clip-path: inset(0 0 0 0 round 29px); }
-  .dock.min .mini > .gl-x { opacity: 1; transform: none; } .dock.min .mini > .gl-c { opacity: 0; }
-  .dock.min .mini-art, .dock.min .mini-text, .dock.min #mini-play { translate: none; scale: none; clip-path: none; }
-  .dock.min #mini-next { opacity: 1; scale: none; pointer-events: auto; }
+  .tabbar, .search-orb { display: none; }
   .dock { height: 100px; }
   .mini { left: 20px; right: 20px; bottom: 12px; max-width: 720px; margin: 0 auto; }
   body.has-mini .page { padding-bottom: 110px; }

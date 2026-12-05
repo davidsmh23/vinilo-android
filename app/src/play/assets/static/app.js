@@ -977,14 +977,14 @@ const queueNav = fn => (busy = busy.then(fn).catch(e => console.error(e)));
 
 function renderNav() {
   const html = TABS.map(t => `<a class="tab" href="${t.root}" data-tab="${t.id}">${I(t.icon)}<span>${t.label}</span></a>`).join('');
-  $('#tabs').innerHTML = `<i class="gl gl-x" aria-hidden="true"></i><i class="gl gl-c" aria-hidden="true"></i><div class="tabs-in" id="tabs-in"><span class="tab-ind" id="tab-ind"></span>${html}</div>`;
+  $('#tabs').innerHTML = `<div class="tabs-in" id="tabs-in"><span class="tab-ind" id="tab-ind"></span>${html}</div>`;
   $('#rail-nav').innerHTML = html + `<a class="tab" href="#/search" data-tab="search">${I('search')}<span>Buscar</span></a>`;
   $('#search-orb').innerHTML = I('search');
   // con el dock recogido, tocar la pestaña (el círculo) lo despliega en vez de navegar
   $$('.tab, #search-orb').forEach(a => a.addEventListener('click', e => {
     e.preventDefault();
     const d = $('#dock');
-    if (a.classList.contains('tab') && d.classList.contains('min')) { haptic(); d.classList.remove('min'); const pg = topPage(); if (pg) pg.lastY = pg.el.scrollTop; return; }
+    if (a.classList.contains('tab') && d.classList.contains('min')) { haptic(); dockMin(false); const pg = topPage(); if (pg) pg.lastY = pg.el.scrollTop; return; }
     switchTab(a.dataset.tab || 'search');
   }));
 }
@@ -1112,6 +1112,13 @@ function setHeader(view, title, { right = '' } = {}) {
 }
 
 /* título grande → barra compacta, y dock que se recoge al bajar (con medidas ya calculadas: sin forzar maquetación) */
+// recoger/desplegar el dock; durante la animación el cristal va sin desenfoque (.anim), ver style.css
+function dockMin(on) {
+  const d = $('#dock');
+  if (d.classList.contains('min') === on) return;
+  d.classList.add('anim'); d.classList.toggle('min', on);
+  clearTimeout(dockMin.t); dockMin.t = setTimeout(() => d.classList.remove('anim'), 620);
+}
 function onPageScroll(pg, reset) {
   const el = pg.el, y = el.scrollTop;
   if (pg._tTop == null || reset) { const t = pg.body.querySelector('.lt h1, .hero h2'); pg._tTop = t ? t.offsetTop + t.offsetHeight - pg.nav.offsetHeight : 4; }
@@ -1119,9 +1126,9 @@ function onPageScroll(pg, reset) {
   if (solid !== pg._solid) { pg._solid = solid; pg.nav.classList.toggle('solid', solid); }
   if (pg !== topPage()) return;
   const d = $('#dock');
-  if (reset === true) { d.classList.remove('min'); pg.lastY = y; return; }
-  if (y > 160 && y > pg.lastY + 6) d.classList.add('min');
-  else if (y < pg.lastY - 6 || y < 60) d.classList.remove('min');
+  if (reset === true) { dockMin(false); pg.lastY = y; return; }
+  if (y > 160 && y > pg.lastY + 6) dockMin(true);
+  else if (y < pg.lastY - 6 || y < 60) dockMin(false);
   pg.lastY = y;
 }
 
