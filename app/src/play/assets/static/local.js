@@ -124,6 +124,48 @@ window.LOCAL = (() => {
     return res;
   }
 
+  // ---------------------------------------------------------------- peticiones nativas (Deezer no admite CORS)
+  const httpWait = new Map(); let httpSeq = 0;
+  window.__http = (id, ok, data) => { const w = httpWait.get(id); httpWait.delete(id); w?.(ok, data); };
+  function nativeGet(url, binary = false) {
+    if (!N?.httpGet) return Promise.reject(new Error('Solo disponible en la app'));
+    return new Promise((res, rej) => {
+      const id = ++httpSeq; httpWait.set(id, (ok, data) => (ok ? res(data) : rej(new Error('Sin conexión con el buscador'))));
+      N.httpGet(id, url, binary);
+      setTimeout(() => { if (httpWait.has(id)) { httpWait.delete(id); rej(new Error('El buscador no responde')); } }, 20000);
+    });
+  }
+  // Coincidencias: Deezer, con el mismo filtrado por artista que Tapedeck (music-dw/app/jobs.py, find_suggestions)
+  async function suggest({ title, artist }) {
+    const artistC = (artist || '').replace(/\s+(?:feat\.?|ft\.?|featuring)\s.*$/i, '').trim() || artist || '';
+    const q = [artistC, title].filter(Boolean).join(' ') || artistC || title;
+    if (!q) return [];
+    const d = JSON.parse(await nativeGet('https://api.deezer.com/search?' + new URLSearchParams({ q, limit: 20 })));
+    const fold = x => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();   // «Rocío» = «Rocio» (Deezer quita tildes)
+    const a = fold(artistC), out = [], seen = new Set();
+    for (const r of d.data || []) {
+      const ra = (r.artist?.name || '').trim(), rf = fold(ra);
+      if (a && ra && !a.includes(rf) && !rf.includes(a)) continue;
+      const alb = r.album || {}, k = `${r.title}|${ra}|${alb.title}`;
+      if (seen.has(k)) continue; seen.add(k);
+      out.push({ title: r.title || '', artist: ra, album: alb.title || '', cover: alb.cover_xl || alb.cover_big || alb.cover_medium || '' });
+      if (out.length >= 6) break;
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- editar una canción del dispositivo (etiquetas del archivo)
+  const editWait = new Map(); let editSeq = 0;
+  window.__localEdit = (id, ok, err) => { const w = editWait.get(id); editWait.delete(id); w?.(ok, err); };
+  async function edit(s, { title, artist, album }, cover) {
+    if (!N?.editLocal) throw new Error('Solo se puede editar desde la app');
+    const b64 = cover ? (cover.data || await nativeGet(cover.url, true)) : '';
+    return new Promise((res, rej) => {
+      const id = ++editSeq; editWait.set(id, (ok, err) => (ok ? res(true) : rej(new Error(err || 'No se pudo modificar el archivo'))));
+      N.editLocal(id, mid(s.id), JSON.stringify({ title, artist, album, cover: b64 }));   // Android pide permiso para ese archivo
+    });
+  }
+
   // ---------------------------------------------------------------- playlists del dispositivo (solo en «solo local»)
   const pls = () => read('jm:lpl', []);   // [{ id, name, ids: [] }]
   const savePls = v => write('jm:lpl', v);
@@ -158,6 +200,7 @@ window.LOCAL = (() => {
 
   return {
     supported, settings, setSettings, permission, requestPermission, songs, folders, group, merge, api, isLocal, sig,
+    nativeGet, suggest, edit, canEdit: () => !!N?.editLocal,
     enabled: () => supported && settings().on && permission() === 'granted',
     img: (id, size = 300) => `${HOST}/art/${mid(id)}?s=${size}`,
     nativeArt: id => `content://media/external/audio/media/${mid(id)}/albumart`,

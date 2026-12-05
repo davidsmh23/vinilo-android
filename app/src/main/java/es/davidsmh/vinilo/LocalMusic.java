@@ -169,6 +169,71 @@ final class LocalMusic {
         return out.toString();
     }
 
+    // ---------------------------------------------------------------- editar etiquetas (título, artista, álbum, carátula)
+    /**
+     * Reescribe las etiquetas del archivo (MP3, M4A, FLAC, OGG…) con jaudiotagger. El archivo es de otra app, así que
+     * se copia a la caché, se etiqueta ahí y se vuelve a escribir por MediaStore (el permiso lo pidió MainActivity).
+     * Devuelve null si fue bien, o el mensaje de error para el usuario.
+     */
+    static String editTags(Context ctx, Uri uri, long id, String json) {
+        File tmp = null;
+        try {
+            JSONObject o = new JSONObject(json);
+            ContentResolver cr = ctx.getContentResolver();
+            String name = null, path = null;
+            try (Cursor c = cr.query(uri, new String[]{ MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.DATA }, null, null, null)) {
+                if (c != null && c.moveToFirst()) { name = c.getString(0); path = c.getString(1); }
+            }
+            String ext = name != null && name.contains(".") ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT) : "";
+            if (ext.isEmpty()) return "No se reconoce el tipo de archivo";
+            tmp = new File(ctx.getCacheDir(), "edit-" + id + "." + ext);
+            try (java.io.InputStream in = cr.openInputStream(uri); java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+                if (in == null) return "No se pudo abrir el archivo";
+                copy(in, out);
+            }
+            org.jaudiotagger.tag.TagOptionSingleton.getInstance().setAndroid(true);
+            org.jaudiotagger.audio.AudioFile af = org.jaudiotagger.audio.AudioFileIO.read(tmp);
+            org.jaudiotagger.tag.Tag tag = af.getTagOrCreateAndSetDefault();
+            tag.setField(org.jaudiotagger.tag.FieldKey.TITLE, o.getString("title"));
+            tag.setField(org.jaudiotagger.tag.FieldKey.ARTIST, o.getString("artist"));
+            String album = o.optString("album", "");
+            if (album.isEmpty()) tag.deleteField(org.jaudiotagger.tag.FieldKey.ALBUM);
+            else tag.setField(org.jaudiotagger.tag.FieldKey.ALBUM, album);
+            String cover = o.optString("cover", "");
+            if (!cover.isEmpty()) {
+                byte[] img = android.util.Base64.decode(cover, android.util.Base64.DEFAULT);
+                tag.deleteArtworkField();
+                org.jaudiotagger.tag.images.Artwork a = org.jaudiotagger.tag.images.ArtworkFactory.getNew();
+                a.setBinaryData(img);
+                a.setMimeType("image/jpeg");
+                a.setPictureType(3);   // portada frontal
+                tag.setField(a);
+            }
+            af.commit();
+            try (java.io.OutputStream out = cr.openOutputStream(uri, "wt"); java.io.InputStream in = new java.io.FileInputStream(tmp)) {
+                if (out == null) return "No se pudo escribir el archivo";
+                copy(in, out);
+            }
+            ART.evictAll();
+            if (path != null) android.media.MediaScannerConnection.scanFile(ctx, new String[]{ path }, null, null);   // que Android relea los datos
+            return null;
+        } catch (org.jaudiotagger.audio.exceptions.CannotReadException e) {
+            return "Este formato de archivo no admite edición";
+        } catch (SecurityException e) {
+            return "Android no ha dado permiso para modificar el archivo";
+        } catch (Exception e) {
+            return "No se pudo modificar el archivo (" + e.getClass().getSimpleName() + ")";
+        } finally {
+            if (tmp != null) //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+        }
+    }
+
+    private static void copy(java.io.InputStream in, java.io.OutputStream out) throws java.io.IOException {
+        byte[] buf = new byte[65536]; int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    }
+
     // ---------------------------------------------------------------- carátulas
     /** https://jm.local/art/<id>?s=<px> → JPEG de la carátula (o una genérica), con caché en memoria. */
     static WebResourceResponse serve(Context ctx, Uri u) {

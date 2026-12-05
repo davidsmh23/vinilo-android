@@ -305,34 +305,8 @@ window.JFB = (() => {
   // ---------------------------------------------------------------- editar datos de una canción (como Tapedeck)
   // Coincidencias: Deezer, con el mismo filtrado por artista que Tapedeck (music-dw/app/jobs.py, find_suggestions).
   // Deezer no admite peticiones desde una web (CORS): las hace la parte nativa (ViniloNative.httpGet).
-  const httpWait = new Map(); let httpSeq = 0;
-  window.__http = (id, ok, data) => { const w = httpWait.get(id); httpWait.delete(id); w?.(ok ? { ok, data } : { ok, error: data }); };
-  function nativeGet(url, binary = false) {
-    const N = window.ViniloNative;
-    if (!N?.httpGet) return Promise.reject(new Error('Solo disponible en la app'));
-    return new Promise((res, rej) => {
-      const id = ++httpSeq; httpWait.set(id, r => (r.ok ? res(r.data) : rej(new Error('Sin conexión con el buscador'))));
-      N.httpGet(id, url, binary);
-      setTimeout(() => { if (httpWait.has(id)) { httpWait.delete(id); rej(new Error('El buscador no responde')); } }, 20000);
-    });
-  }
-  async function suggest({ title, artist, album }) {
-    const artistC = (artist || '').replace(/\s+(?:feat\.?|ft\.?|featuring)\s.*$/i, '').trim() || artist || '';
-    const q = [artistC, title].filter(Boolean).join(' ') || artistC || title;
-    if (!q) return [];
-    const d = JSON.parse(await nativeGet('https://api.deezer.com/search?' + new URLSearchParams({ q, limit: 20 })));
-    const fold = x => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();   // «Rocío» = «Rocio» (Deezer quita tildes)
-    const a = fold(artistC), out = [], seen = new Set();
-    for (const r of d.data || []) {
-      const ra = (r.artist?.name || '').trim(), rf = fold(ra);
-      if (a && ra && !a.includes(rf) && !rf.includes(a)) continue;
-      const alb = r.album || {}, key = `${r.title}|${ra}|${alb.title}`;
-      if (seen.has(key)) continue; seen.add(key);
-      out.push({ title: r.title || '', artist: ra, album: alb.title || '', cover: alb.cover_xl || alb.cover_big || alb.cover_medium || '' });
-      if (out.length >= 6) break;
-    }
-    return out;
-  }
+  const nativeGet = (url, binary) => window.LOCAL.nativeGet(url, binary);
+  const suggest = q => window.LOCAL.suggest(q);   // coincidencias de Deezer (local.js)
   const canEdit = () => !!(S && !S.local && S.type !== 'subsonic' && S.admin);
   /** Guarda título/artista/álbum en Jellyfin y bloquea los datos (si no, el próximo escaneo los volvería a leer
    *  del archivo). Jellyfin toma los artistas de ArtistItems/AlbumArtists: hay que rellenarlos o los borra. */
@@ -345,7 +319,10 @@ window.JFB = (() => {
     it.ArtistItems = names.map(n => (known.get(n.toLowerCase()) ? { Name: n, Id: known.get(n.toLowerCase()) } : { Name: n }));
     if (!it.AlbumArtists?.length) { const aa = it.AlbumArtist || names[0]; it.AlbumArtists = aa ? [{ Name: aa }] : []; }
     it.LockData = true;
-    await jf(`/Items/${id}`, { method: 'POST', body: it });
+    try { await jf(`/Items/${id}`, { method: 'POST', body: it }); } catch (e) {
+      if (/40[13]/.test(e.message)) throw new Error('Jellyfin no te deja editar esta canción: hace falta una cuenta de administrador.');
+      throw e;
+    }
     if (cover) {
       const b64 = cover.data || await nativeGet(cover.url, true);
       const r = await fetch(`${S.server}/Items/${id}/Images/Primary`, { method: 'POST', headers: { Authorization: authHeader(S.token), 'Content-Type': 'image/jpeg' }, body: b64 });

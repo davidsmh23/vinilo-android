@@ -843,7 +843,7 @@ function songMenu(s, ctx = {}) {
     item('queue', 'playLast', 'Reproducir al final') +
     item('pl', 'playlist', 'Añadir a una playlist…') +
     item('fav', s.fav ? 'heartF' : 'heart', s.fav ? 'Quitar de Favoritos' : 'Añadir a Favoritos') +
-    (canEditSong(s) ? item('edit', 'edit', 'Editar información') : '') +
+    item('edit', 'edit', 'Editar información') +
     (al ? item('album', 'album', 'Ir al álbum', `<span class="meta">${esc(al.name)}</span>`) : '') +
     artists.map((a, k) => item('artist:' + k, 'artist', 'Ir al artista', `<span class="meta">${esc(a.name)}</span>`)).join('') +
     (ctx.queueIndex != null && ctx.queueIndex !== P.idx ? item('delq', 'x', 'Quitar de la cola') : '') +
@@ -855,7 +855,7 @@ function songMenu(s, ctx = {}) {
     else if (a === 'queue') { closeSheet(); addToQueue([s]); }
     else if (a === 'pl') addToPlaylistSheet([s]);
     else if (a === 'fav') { closeSheet(); toggleFav(s); }
-    else if (a === 'edit') editSong(s);
+    else if (a === 'edit') { const why = editBlocked(s); if (why) infoDialog(why.t, why.m); else editSong(s); }
     else if (a === 'album') closeOverlaysThen(() => go(`#/album/${al.id}`));
     else if (a.startsWith('artist:')) { const ar = artists[+a.split(':')[1]]; closeOverlaysThen(() => go(`#/artist/${ar.id}`)); }
     else if (a === 'delq') { closeSheet(); removeFromQueue(ctx.queueIndex); }
@@ -884,10 +884,23 @@ async function confirmJellyfin(s, body, coverChanged, oldIt) {
     return;
   }
 }
-const canEditSong = s => !s.local && (s.tdId || (JFMODE && JFB.canEdit?.()));
-const artUrl = u => JFMODE ? u : tdArt(u);   // en Play, la carátula de Deezer se ve directamente
+/* ¿Se puede editar esta canción? null = sí; si no, el porqué (se explica en un aviso al tocar «Editar información») */
+function editBlocked(s) {
+  if (s.local) return LOCAL.canEdit() ? null : { t: 'Solo desde la app', m: 'Las canciones guardadas en el móvil solo se pueden editar desde la app de Android: ahí se reescriben las etiquetas del propio archivo.' };
+  if (!JFMODE) return s.tdId ? null : { t: 'No se puede editar esta canción', m: 'Desde aquí solo se reescriben los archivos que gestiona Tapedeck, y esta canción no está en su carpeta. Puedes cambiar sus datos desde el panel de Jellyfin.' };
+  const S = JFB.session || {};
+  if (S.type === 'subsonic') return { t: 'Navidrome no permite editar', m: 'Navidrome no deja cambiar los datos de las canciones desde las apps: los lee de las etiquetas de cada archivo. Edítalas en el servidor (por ejemplo con MusicBrainz Picard) y aparecerán tras el siguiente escaneo.' };
+  if (!S.admin) return { t: 'Hace falta ser administrador', m: 'Jellyfin solo deja editar los datos de las canciones a las cuentas de administrador, y la tuya no lo es. Pide a quien administra el servidor que haga el cambio o que te dé permisos.' };
+  return null;
+}
+function infoDialog(title, text) {
+  openSheet(`<div class="sgroup"><div class="alert-box"><h3>${esc(title)}</h3><p>${esc(text)}</p></div>
+    <div class="alert-btns" style="grid-template-columns:1fr"><button class="strong" data-a="cancel">Entendido</button></div></div>`, () => {}, { alert: true });
+}
+const artUrlFor = s => u => s.tdId ? tdArt(u) : u;   // Tapedeck sirve sus carátulas; las de Deezer se ven directamente
 function editSong(s) {
   let coverData = null, coverUrl = null;
+  const artUrl = artUrlFor(s);
   const cur = img(s.id, 400);
   openSheet(`<form class="sgroup edit" autocomplete="off">
     <div class="edit-bar"><button type="button" data-a="cancel">Cancelar</button><b>Editar canción</b><button class="strong">Guardar</button></div>
@@ -906,7 +919,7 @@ function editSong(s) {
       const box = $('#ed-sugg'); box.innerHTML = '<div class="spinner" style="margin:18px auto"></div>';
       try {
         const q = { title: f.title.value, artist: f.artist.value, album: f.album.value };
-        const res = s.tdId ? await api('/api/tapedeck/library/suggest', { method: 'POST', body: q }) : await JFB.suggest(q);
+        const res = s.tdId ? await api('/api/tapedeck/library/suggest', { method: 'POST', body: q }) : await LOCAL.suggest(q);
         box.innerHTML = res.length ? res.map((r, i) => `<button type="button" class="item sugg" data-a="pick:${i}">${r.cover ? `<img src="${artUrl(r.cover)}" alt="">` : `<span class="ph">${I('music')}</span>`}<span class="grow"><b>${esc(r.title)}</b><small>${esc(r.artist)}${r.album ? ' · ' + esc(r.album) : ''}</small></span></button>`).join('')
           : '<div class="footnote" style="text-align:center">Sin coincidencias</div>';
         box._res = res;
@@ -925,8 +938,10 @@ function editSong(s) {
     if (coverData) body.cover_data = coverData; else if (coverUrl) body.cover_url = coverUrl;
     const btn = f.querySelector('.strong'); btn.disabled = true; btn.textContent = 'Guardando…';
     try {
+      const cov = coverData ? { data: coverData } : coverUrl ? { url: coverUrl } : null;
       const r = s.tdId ? await api(`/api/tapedeck/library/${s.tdId}/update`, { method: 'POST', body })
-        : (await JFB.updateMeta(s.id, body, coverData ? { data: coverData } : coverUrl ? { url: coverUrl } : null), {});
+        : s.local ? (await LOCAL.edit(s, body, cov), {})
+        : (await JFB.updateMeta(s.id, body, cov), {});
       const oldIt = s.it, coverChanged = !!(coverData || coverUrl);
       Object.assign(s, body, { artists: body.artist.split(/\s*,\s*/), _q: norm(`${body.title} ${body.artist} ${body.album}`) });
       if (coverData) IMGV[s.id] = 'data:image/jpeg;base64,' + coverData;
@@ -934,8 +949,8 @@ function editSong(s) {
       closeSheet();
       toast(r.warning ? 'Guardada (Jellyfin la actualizará en un momento)' : 'Canción actualizada', 'check', 2800);
       refreshSongEverywhere(s);
-      confirmJellyfin(s, body, coverChanged, oldIt);
-    } catch (e) { btn.disabled = false; btn.textContent = 'Guardar'; toast(e.message, 'alert'); }
+      if (!s.local) confirmJellyfin(s, body, coverChanged, oldIt);
+    } catch (e) { btn.disabled = false; btn.textContent = 'Guardar'; infoDialog('No se pudo guardar', e.message); }
   });
   const setCover = src => { const x = $('#ed-img'); if (x.tagName === 'IMG') x.src = src; else x.outerHTML = `<img id="ed-img" src="${src}" alt="">`; };
   $('#ed-file').addEventListener('change', e => {

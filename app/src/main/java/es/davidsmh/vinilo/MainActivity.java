@@ -71,6 +71,9 @@ public class MainActivity extends Activity {
     static final String EXTRA_OPEN_PLAYER = "open_player";   // desde un widget: abrir la pantalla de reproducción
     private static final int REQ_FILE = 41;
     private static final int REQ_AUDIO = 42;   // permiso para leer la música del dispositivo
+    private static final int REQ_WRITE = 43;   // Android 10+: el usuario permite modificar un archivo concreto
+    private static final int REQ_WPERM = 44;   // Android 8-9: permiso de escritura en el almacenamiento
+    private Runnable pendingWrite, pendingWriteDenied;
     private android.webkit.ValueCallback<Uri[]> fileCallback;
     private boolean openPlayerPending;
 
@@ -363,6 +366,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String localFolders() { return ours() ? LocalMusic.folders(MainActivity.this) : "[]"; }
         @JavascriptInterface public String localSongs(String folders) { return ours() ? LocalMusic.songs(MainActivity.this, folders) : "[]"; }
         @JavascriptInterface public String localSig(String folders) { return ours() ? LocalMusic.sig(MainActivity.this, folders) : ""; }
+        /** Edita las etiquetas de una canción del dispositivo; la respuesta llega a window.__localEdit(id, ok, error). */
+        @JavascriptInterface public void editLocal(int reqId, String mediaId, String json) {
+            if (!ours() || !mediaId.matches("\\d+")) return;
+            main.post(() -> startLocalEdit(reqId, Long.parseLong(mediaId), json));
+        }
 
         // ---- búsqueda de datos de canciones (Deezer no deja consultarse desde una web: CORS). Asíncrono: la
         //      respuesta llega a window.__http(id, ok, texto|base64). Solo a los dominios de Deezer.
@@ -699,9 +707,50 @@ public class MainActivity extends Activity {
         status.setText(msg == null ? "" : msg);
     }
 
+    // ------------------------------------------------------------------ editar canciones del dispositivo
+    private void localEditDone(int reqId, String err) {
+        pushToWeb("window.__localEdit&&window.__localEdit(" + reqId + "," + (err == null) + "," + JSONObject.quote(err == null ? "" : err) + ")");
+    }
+
+    private void startLocalEdit(int reqId, long id, String json) {
+        Uri uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
+        Runnable run = () -> new Thread(() -> localEditDone(reqId, LocalMusic.editTags(this, uri, id, json))).start();
+        Runnable deny = () -> localEditDone(reqId, "No has dado permiso para modificar el archivo");
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {   // aviso del sistema: «¿Permitir que JellyMusic modifique este archivo?»
+                android.app.PendingIntent pi = android.provider.MediaStore.createWriteRequest(getContentResolver(), Collections.singletonList(uri));
+                pendingWrite = run; pendingWriteDenied = deny;
+                startIntentSenderForResult(pi.getIntentSender(), REQ_WRITE, null, 0, 0, 0);
+            } else if (Build.VERSION.SDK_INT == 29) {
+                try {
+                    android.os.ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "rw");
+                    if (fd != null) fd.close();
+                    run.run();
+                } catch (android.app.RecoverableSecurityException rse) {
+                    pendingWrite = run; pendingWriteDenied = deny;
+                    startIntentSenderForResult(rse.getUserAction().getActionIntent().getIntentSender(), REQ_WRITE, null, 0, 0, 0);
+                }
+            } else if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                run.run();
+            } else {
+                pendingWrite = run; pendingWriteDenied = deny;
+                requestPermissions(new String[]{ android.Manifest.permission.WRITE_EXTERNAL_STORAGE }, REQ_WPERM);
+            }
+        } catch (Exception e) {
+            localEditDone(reqId, "No se pudo pedir permiso para modificar el archivo");
+        }
+    }
+
+    private void finishWrite(boolean ok) {
+        Runnable r = ok ? pendingWrite : pendingWriteDenied;
+        pendingWrite = null; pendingWriteDenied = null;
+        if (r != null) r.run();
+    }
+
     @Override
     public void onRequestPermissionsResult(int req, @NonNull String[] perms, @NonNull int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
+        if (req == REQ_WPERM) { finishWrite(res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED); return; }
         if (req != REQ_AUDIO) return;
         boolean ok = res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         // denegado «para siempre»: Android ya no muestra el diálogo; se abren los ajustes de la app
@@ -714,6 +763,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_WRITE) { finishWrite(res == RESULT_OK); return; }
         if (req == REQ_FILE && fileCallback != null) {
             fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             fileCallback = null;
