@@ -1966,6 +1966,59 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 function scheduleLibraryRefresh() { clearTimeout(refreshT); refreshT = setTimeout(checkLibrary, 4000); }
 
 /* ================================================================ cuenta y ajustes */
+/* ---------------------------------------------------------------- novedades tras actualizar
+   Al abrir la app tras subir de versión media o mayor (1.15 → 1.16, 1.x → 2.0) sale un cartel con lo nuevo, sin
+   tecnicismos. Las notas de cada versión van en WHATS_NEW (clave «mayor.media»); las versiones pequeñas no avisan.
+   Solo en las APK (la versión la da la app nativa); la primera instalación no muestra nada. */
+const WN_ART = {
+  widget: `<svg viewBox="0 0 220 150" aria-hidden="true"><defs><linearGradient id="wn-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8db4"/><stop offset="1" stop-color="#8f2a63"/></linearGradient></defs>
+    <rect x="34" y="6" width="152" height="138" rx="22" style="fill:var(--wn-card2)"/>
+    <rect x="46" y="18" width="128" height="76" rx="12" fill="url(#wn-g)"/><circle cx="110" cy="56" r="22" fill="#1b171d" opacity=".9"/><circle cx="110" cy="56" r="7" fill="#ffd0dc"/>
+    <rect x="46" y="104" width="30" height="28" rx="9" style="fill:var(--wn-soft)"/><path d="M57 111v14M67 111l-8 7 8 7z" style="fill:var(--wn-ink);stroke:var(--wn-ink)" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="92" y="102" width="36" height="32" rx="10" style="fill:var(--tint)"/><path d="M106 111v14l11-7z" fill="#fff"/>
+    <rect x="144" y="104" width="30" height="28" rx="9" style="fill:var(--wn-soft)"/><path d="M163 111v14M153 111l8 7-8 7z" style="fill:var(--wn-ink);stroke:var(--wn-ink)" stroke-width="2" stroke-linejoin="round"/></svg>`,
+};
+const WHATS_NEW = {
+  '1.16': {
+    art: 'widget',
+    items: [
+      ['music', 'Un widget nuevo', 'La portada en grande y los botones para cambiar de canción. Hazlo del tamaño que quieras.'],
+      ['check', 'Elige varias a la vez', 'Marca varias canciones y llévalas de golpe a una playlist o a la cola.'],
+      ['plus', 'Llena tus playlists en un momento', 'Desde la propia playlist, busca y añade todas las canciones que quieras.'],
+      ['sort', 'Ordena sin complicaciones', 'Mantén pulsada una canción de tu playlist y muévela a su sitio.'],
+      ['edit', 'Arregla tus canciones', 'Busca el título correcto y la portada, también en la música guardada en tu móvil.'],
+    ],
+  },
+};
+const verKey = v => { const m = /^(\d+)\.(\d+)/.exec(v || ''); return m ? [+m[1], +m[2]] : null; };
+function whatsNew() {
+  if (!NATIVE?.version) return;
+  const cur = verKey(NATIVE.version()); if (!cur) return;
+  let seen = null; try { seen = localStorage.getItem('jm:seenVer'); } catch { /* */ }
+  const mark = () => { try { localStorage.setItem('jm:seenVer', `${cur[0]}.${cur[1]}`); } catch { /* */ } };
+  // primera vez con esta función: si la app ya se usaba (hay estado guardado), es una actualización
+  let used = false; try { used = !!(localStorage.getItem('vinilo:state') || localStorage.getItem('vinilo:theme') || localStorage.getItem('raspy:jf')); } catch { /* */ }
+  const old = verKey(seen) || (used ? [cur[0], cur[1] - 1] : null);
+  if (!old) return mark();   // instalación nueva: nada que contar
+  if (cur[0] < old[0] || (cur[0] === old[0] && cur[1] <= old[1])) return mark();
+  const notes = WHATS_NEW[`${cur[0]}.${cur[1]}`];
+  mark();
+  if (!notes) return;
+  const box = document.createElement('div');
+  box.className = 'wn-wrap';
+  box.innerHTML = `<div class="wn-card" role="dialog" aria-label="Novedades">
+    <div class="wn-hero">${notes.art ? WN_ART[notes.art] || '' : ''}</div>
+    <div class="wn-head"><span class="wn-chip">Versión ${cur[0]}.${cur[1]}</span><h2>Novedades</h2></div>
+    <div class="wn-list">${notes.items.map(([ic, t, d]) => `<div class="wn-item"><span class="wn-ic">${I(ic)}</span><div><b>${esc(t)}</b><p>${esc(d)}</p></div></div>`).join('')}</div>
+    <button class="wn-ok">¡A escuchar!</button></div>`;
+  document.body.appendChild(box);
+  requestAnimationFrame(() => box.classList.add('in'));
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; box.classList.remove('in'); box.classList.add('out'); setTimeout(() => box.remove(), 320); };
+  pushOverlay('whatsnew', close);
+  box.addEventListener('click', e => { if (e.target === box || e.target.closest('.wn-ok')) { haptic(); popOverlay('whatsnew'); } });
+}
+
 /* tienda (solo APK de Play): quitar anuncios (pago único) y propinas, con la facturación de Google Play */
 const STORE = { ready: false, adsRemoved: false, products: [], privacy: false };
 function readStore() { try { Object.assign(STORE, JSON.parse(NATIVE?.storeState?.() || '{}')); } catch { /* */ } }
@@ -2138,6 +2191,7 @@ if (START_PLAYER) history.replaceState(null, '', location.pathname + location.ha
   queueNav(async () => { const pg = makePage(h, curTab); STACKS[curTab].push(pg); pg.el.classList.remove('off'); await renderPage(pg); });
   try { await libReady; } catch { NATIVE?.reveal?.(); return; }
   await restoreState();
+  if (!START_PLAYER) setTimeout(whatsNew, 700);   // novedades tras actualizar (si se abrió desde el widget, la próxima vez)
   if (START_PLAYER) {   // abierta desde un widget: el reproductor ya está arriba cuando se ve la app
     if (P.cur()) openPlayer(null, true);
     requestAnimationFrame(() => requestAnimationFrame(() => NATIVE?.reveal?.()));

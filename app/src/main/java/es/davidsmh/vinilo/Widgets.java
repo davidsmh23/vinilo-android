@@ -10,11 +10,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.BitmapShader;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.Shader;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.SizeF;
@@ -29,8 +24,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Widget único de la pantalla de inicio: la portada (casi cuadrada, esquinas suaves) y debajo
- * atrás · reproducir/pausa · siguiente, con los colores de Material You (Android 12+: salen del fondo
+ * Widget único de la pantalla de inicio: la portada apaisada (ocupa el ancho, esquinas suaves) y abajo,
+ * pegados a los lados, atrás · reproducir/pausa · siguiente sobre recuadros, con los colores de Material You (Android 12+: salen del fondo
  * de pantalla; antes, el rosa de la app). Se puede cambiar de tamaño: si queda bajito (una fila) pasa
  * a la versión apaisada, con la portada a la izquierda. El estado lo guarda PlaybackService
  * (preferencias + carátula cuadrada en disco).
@@ -121,17 +116,6 @@ final class Widgets {
         return build(c, h < WIDE_BELOW_DP ? R.layout.widget_player_wide : R.layout.widget_player);
     }
 
-    /** Carátula con las esquinas redondeadas (como la de la app). */
-    private static Bitmap rounded(Bitmap src) {
-        int s = src.getWidth();
-        Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setShader(new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        float r = s * .09f;
-        new Canvas(out).drawRoundRect(new RectF(0, 0, s, s), r, r, p);
-        return out;
-    }
-
     static RemoteViews build(Context c, int layout) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String title = sp.getString("title", null), artist = sp.getString("artist", null);
@@ -139,7 +123,7 @@ final class Widgets {
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         File art = new File(c.getFilesDir(), "widget_art.png");
         Bitmap b = art.exists() && sp.getString("artId", "").equals(sp.getString("artFile", "-")) ? BitmapFactory.decodeFile(art.getPath()) : null;
-        if (b != null) v.setImageViewBitmap(R.id.w_art, rounded(b));
+        if (b != null) v.setImageViewBitmap(R.id.w_art, b);   // las esquinas las redondea el marco (clipToOutline, Android 12+)
         else v.setImageViewResource(R.id.w_art, R.drawable.wd_ph);
         v.setContentDescription(R.id.w_art, title != null ? title + (artist != null ? " · " + artist : "") : "JellyMusic");
         v.setImageViewResource(R.id.w_play, playing ? R.drawable.ic_w_pause : R.drawable.ic_w_play);

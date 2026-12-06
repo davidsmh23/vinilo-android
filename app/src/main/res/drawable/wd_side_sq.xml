@@ -1,0 +1,4 @@
+<!-- botones de atrás/siguiente del widget: recuadro tenue con esquinas suaves -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/wd_shape" /><corners android:radius="14dp" />
+</shape>
