@@ -1,0 +1,23 @@
+<!-- Widget único: portada casi cuadrada arriba y, debajo, atrás · reproducir/pausa · siguiente.
+     Fondo con el color del fondo de pantalla (Material You). La portada ocupa todo el hueco que quede. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/wd_square" android:padding="12dp">
+    <ImageView android:id="@+id/w_art" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:scaleType="fitCenter" android:src="@drawable/wd_ph" android:contentDescription="Portada" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="10dp"
+        android:orientation="horizontal" android:gravity="center">
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+            <ImageView android:id="@+id/w_prev" android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center"
+                android:background="@drawable/wd_side" android:padding="11dp" android:src="@drawable/ic_w_prev" android:contentDescription="Anterior" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+            <ImageView android:id="@+id/w_play" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center"
+                android:background="@drawable/wd_btn" android:padding="14dp" android:src="@drawable/ic_w_play" android:contentDescription="Reproducir" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+            <ImageView android:id="@+id/w_next" android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center"
+                android:background="@drawable/wd_side" android:padding="11dp" android:src="@drawable/ic_w_next" android:contentDescription="Siguiente" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

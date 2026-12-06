@@ -1,0 +1,19 @@
+<!-- Mismo widget cuando es bajito (una fila): portada a la izquierda y los tres botones a la derecha -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/wd_square" android:padding="8dp">
+    <ImageView android:id="@+id/w_art" android:layout_width="wrap_content" android:layout_height="match_parent" android:adjustViewBounds="true"
+        android:scaleType="fitCenter" android:src="@drawable/wd_ph" android:contentDescription="Portada" />
+    <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <ImageView android:id="@+id/w_prev" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="center"
+            android:background="@drawable/wd_side" android:padding="10dp" android:src="@drawable/ic_w_prev" android:contentDescription="Anterior" />
+    </FrameLayout>
+    <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <ImageView android:id="@+id/w_play" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="center"
+            android:background="@drawable/wd_btn" android:padding="13dp" android:src="@drawable/ic_w_play" android:contentDescription="Reproducir" />
+    </FrameLayout>
+    <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+        <ImageView android:id="@+id/w_next" android:layout_width="40dp" android:layout_height="40dp" android:layout_gravity="center"
+            android:background="@drawable/wd_side" android:padding="10dp" android:src="@drawable/ic_w_next" android:contentDescription="Siguiente" />
+    </FrameLayout>
+</LinearLayout>

@@ -30,26 +30,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Widgets de la pantalla de inicio (Material You: colores del fondo de pantalla) -->
-        <receiver android:name=".Widgets$DiscWidget" android:exported="true" android:label="JellyMusic · Disco">
+        <!-- Widget de la pantalla de inicio (Material You: colores del fondo de pantalla; tamaño libre) -->
+        <receiver android:name=".Widgets$PlayerWidget" android:exported="true" android:label="JellyMusic">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_disc" />
-        </receiver>
-        <receiver android:name=".Widgets$CookieWidget" android:exported="true" android:label="JellyMusic · Galleta">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_cookie" />
-        </receiver>
-        <receiver android:name=".Widgets$CircleWidget" android:exported="true" android:label="JellyMusic · Círculo">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_circle" />
-        </receiver>
-        <receiver android:name=".Widgets$SunWidget" android:exported="true" android:label="JellyMusic · Sol">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_sun" />
-        </receiver>
-        <receiver android:name=".Widgets$PillWidget" android:exported="true" android:label="JellyMusic · Píldora">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pill" />
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_player" />
         </receiver>
         <receiver android:name=".Widgets$Action" android:exported="false" />
 

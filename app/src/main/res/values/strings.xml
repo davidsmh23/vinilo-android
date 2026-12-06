@@ -1,7 +1,3 @@
 <resources>
-    <string name="wd_disc_desc">La carátula en círculo sobre un cuadrado con el color de tu fondo de pantalla.</string>
-    <string name="wd_cookie_desc">Forma ondulada con la carátula en el centro.</string>
-    <string name="wd_circle_desc">Un disco: la carátula dentro de un aro de color.</string>
-    <string name="wd_sun_desc">La carátula recortada con una forma de doce ondas.</string>
-    <string name="wd_pill_desc">Cápsula con la carátula, la canción y ▶.</string>
+    <string name="wd_player_desc">La portada de lo que suena y los botones de atrás, reproducir y siguiente. Puedes cambiarle el tamaño.</string>
 </resources>

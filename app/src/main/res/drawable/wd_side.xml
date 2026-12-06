@@ -1,0 +1,4 @@
+<!-- botones de atrás/siguiente: círculo tenue del color del widget -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/wd_shape" />
+</shape>

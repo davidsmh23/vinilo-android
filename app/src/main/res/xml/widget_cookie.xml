@@ -1,5 +1,0 @@
-<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="110dp" android:minHeight="110dp" android:minResizeWidth="50dp" android:minResizeHeight="50dp"
-    android:targetCellWidth="2" android:targetCellHeight="2" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen|keyguard"
-    android:updatePeriodMillis="0" android:initialLayout="@layout/widget_cookie" android:previewLayout="@layout/widget_cookie"
-    android:description="@string/wd_cookie_desc" />

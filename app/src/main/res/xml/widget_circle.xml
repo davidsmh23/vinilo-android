@@ -1,5 +1,0 @@
-<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="90dp" android:minHeight="90dp" android:minResizeWidth="50dp" android:minResizeHeight="50dp"
-    android:targetCellWidth="2" android:targetCellHeight="2" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen|keyguard"
-    android:updatePeriodMillis="0" android:initialLayout="@layout/widget_circle" android:previewLayout="@layout/widget_circle"
-    android:description="@string/wd_circle_desc" />
