@@ -6,4 +6,5 @@
     <color name="wd_on_btn">#3D0A22</color>
     <color name="wd_text">#FFE4EA</color>
     <color name="wd_dim">#E0B3BF</color>
+    <color name="wd_side">#5A3441</color>   <!-- recuadros de atrás/siguiente: algo más marcados que el fondo -->
 </resources>
