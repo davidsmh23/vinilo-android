@@ -285,6 +285,74 @@ function playNext(songs) {
   E.add(songs, at); renderQueue(); renderSlides(); saveState();
   toast(songs.length === 1 ? 'A continuación' : `${songs.length} canciones a continuación`, 'playNext');
 }
+/* ---------------------------------------------------------------- selección múltiple de canciones
+   «Seleccionar varias» (menú de una canción) convierte esa lista en seleccionable: tocar marca/desmarca y abajo
+   aparece una barra con las acciones. También la usa «Añadir canciones» de una playlist (modo pick). */
+let SEL = null;   // { list, opts, pick?, extra? }
+const SELBAR = document.createElement('div');
+SELBAR.className = 'selbar'; SELBAR.id = 'selbar'; SELBAR.hidden = true;
+document.body.appendChild(SELBAR);
+function selSongs() {
+  if (!SEL) return [];
+  const set = SEL.opts._sel, seen = new Set();
+  return (SEL.list._songs || []).filter(s => set.has(s.id) && !seen.has(s.id) && seen.add(s.id));
+}
+function paintSel() {
+  if (!SEL) return;
+  const set = SEL.opts._sel;
+  $$('.row', SEL.list).forEach(r => r.classList.toggle('sel', set.has(r.dataset.id)));
+  const n = set.size, all = (SEL.list._songs || []).length;
+  const allOn = n && n >= new Set((SEL.list._songs || []).map(s => s.id)).size;
+  SELBAR.innerHTML = `<div class="sb-top"><button data-s="cancel">${SEL.pick ? 'Volver' : 'Cancelar'}</button><b>${n ? plural(n, 'seleccionada', 'seleccionadas') : 'Toca para elegir'}</b>${all ? `<button data-s="all">${allOn ? 'Ninguna' : 'Todas'}</button>` : '<span></span>'}</div>` +
+    (SEL.pick
+      ? `<div class="sb-acts one"><button class="solid" data-s="pick"${n ? '' : ' disabled'}>${I('plus')}<span>${n ? `Añadir ${plural(n, 'canción', 'canciones')}` : 'Añadir'}</span></button></div>`
+      : `<div class="sb-acts"><button data-s="pl"${n ? '' : ' disabled'}>${I('playlist')}<span>Playlist</span></button><button data-s="next"${n ? '' : ' disabled'}>${I('playNext')}<span>A continuación</span></button><button data-s="queue"${n ? '' : ' disabled'}>${I('playLast')}<span>A la cola</span></button>${SEL.remove ? `<button data-s="rm"${n ? '' : ' disabled'}>${I('trash')}<span>Quitar</span></button>` : ''}</div>`);
+}
+function startSelect(list, firstId, { pick = null, remove = null } = {}) {
+  if (!list) return;
+  if (SEL) endSelect(true);
+  const opts = list._opts || (list._opts = {});
+  opts._sel = opts._sel || new Set();
+  if (firstId) opts._sel.add(firstId);
+  SEL = { list, opts, pick, remove: remove || opts.onRemoveMany || null };
+  list.classList.add('selecting'); document.body.classList.add('selecting');
+  SELBAR.hidden = false; paintSel(); haptic();
+  if (!pick) pushOverlay('select', () => endSelect(true));   // «atrás» sale de la selección
+}
+function endSelect(fromPop = false) {
+  if (!SEL) return;
+  const { list, opts, pick } = SEL; SEL = null;
+  if (!pick) delete opts._sel;
+  list.classList.remove('selecting'); document.body.classList.remove('selecting');
+  $$('.row.sel', list).forEach(r => r.classList.remove('sel'));
+  SELBAR.hidden = true;
+  if (!pick) {   // su entrada de «atrás»: se retira (si la cerró el propio «atrás», ya no está)
+    if (!fromPop && overlays[overlays.length - 1]?.name === 'select') popOverlay('select');
+    else { const k = overlays.findIndex(o => o.name === 'select'); if (k >= 0) overlays.splice(k, 1); }
+  }
+}
+function toggleSel(id) {
+  const set = SEL.opts._sel;
+  if (set.has(id)) set.delete(id); else set.add(id);
+  haptic(); paintSel();
+}
+SELBAR.addEventListener('click', async e => {
+  const b = e.target.closest('[data-s]'); if (!b || !SEL || b.disabled) return;
+  const a = b.dataset.s, songs = selSongs();
+  haptic();
+  if (a === 'cancel') return SEL.pick ? history.back() : endSelect();
+  if (a === 'all') {
+    const ids = (SEL.list._songs || []).map(s => s.id), set = SEL.opts._sel;
+    if (set.size >= new Set(ids).size) set.clear(); else ids.forEach(id => set.add(id));
+    return paintSel();
+  }
+  if (a === 'pick') return SEL.pick(songs);
+  if (a === 'pl') { addToPlaylistSheet(songs); return; }
+  if (a === 'next') { playNext(songs); endSelect(); return; }
+  if (a === 'queue') { addToQueue(songs); endSelect(); return; }
+  if (a === 'rm' && SEL.remove) { const fn = SEL.remove, ids = new Set(songs.map(s => s.id)); endSelect(); fn(ids); }
+});
+
 function addToQueue(songs) {
   songs = songs.filter(Boolean); if (!songs.length) return;
   if (!P.cur()) return playList(songs, 0);
@@ -439,7 +507,7 @@ function setSleep(min, eot = false) {
     if (min) SLEEP.t = setTimeout(fadeOutPause, min * 60000);
     renderSleep();
   }
-  toast(eot ? 'Se parará al acabar la canción' : min ? `Se parará en ${min} min` : 'Temporizador desactivado', 'moon');
+  toast(eot ? 'Se parará al acabar la canción' : min ? `Se parará en ${fmtMin(min)}` : 'Temporizador desactivado', 'moon');
 }
 function fadeOutPause() {   // solo navegador: 8 s de fundido y pausa
   let k = 16; const v0 = audio.volume;
@@ -450,16 +518,78 @@ function renderSleep() {
   const b = $('#pl-sleep'); if (!b) return;
   const on = SLEEP.eot || SLEEP.at > Date.now();
   b.classList.toggle('on', on);
-  b.querySelector('i').textContent = SLEEP.eot ? '♪' : on ? Math.max(1, Math.ceil((SLEEP.at - Date.now()) / 60000)) : '';
+  const m = on && !SLEEP.eot ? Math.max(1, Math.ceil((SLEEP.at - Date.now()) / 60000)) : 0;
+  b.querySelector('i').textContent = SLEEP.eot ? '♪' : !on ? '' : m >= 100 ? Math.round(m / 60) + 'h' : m;
 }
 setInterval(() => { if (SLEEP.at) renderSleep(); }, 15000);
+const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
+SLEEP.last = +(localStorage.getItem('sleepLast') || 30);
 function sleepSheet() {
   const left = SLEEP.at > Date.now() ? Math.ceil((SLEEP.at - Date.now()) / 60000) : 0;
-  openSheet(`<div class="sgroup"><div class="s-title">Temporizador de apagado${SLEEP.eot ? ' · al acabar la canción' : left ? ` · quedan ${left} min` : ''}</div>` +
-    [5, 15, 30, 45, 60, 90].map(m => item('m:' + m, 'moon', `${m} minutos`)).join('') +
+  const start = left || SLEEP.last || 30;
+  openSheet(`<div class="sgroup"><div class="s-title">Temporizador de apagado${SLEEP.eot ? ' · al acabar la canción' : left ? ` · quedan ${fmtMin(left)}` : ''}</div>` +
+    `<div class="wheels" aria-label="Duración"><div class="wheel-band"></div>` +
+    `<div class="wheel" data-w="h" data-n="24" aria-label="Horas"></div><b class="wheel-sep">:</b>` +
+    `<div class="wheel" data-w="m" data-n="60" aria-label="Minutos"></div></div>` +
+    item('go', 'moon', 'Iniciar', '<span class="meta" id="sl-sum"></span>') +
     item('eot', 'music', 'Al acabar la canción') +
     (SLEEP.eot || left ? item('off', 'x', 'Desactivar') : '') + '</div>' + cancelGroup,
-  a => { closeSheet(); if (a === 'eot') setSleep(0, true); else if (a === 'off') setSleep(0); else if (a.startsWith('m:')) setSleep(+a.slice(2)); });
+  a => {
+    if (a === 'go') { const m = sleepPicked(); if (!m) return toast('Elige al menos 1 minuto', 'moon'); closeSheet(); SLEEP.last = m; localStorage.setItem('sleepLast', m); setSleep(m); }
+    else if (a === 'eot') { closeSheet(); setSleep(0, true); }
+    else if (a === 'off') { closeSheet(); setSleep(0); }
+  });
+  const sum = () => { const m = sleepPicked(); $('#sl-sum').textContent = m ? fmtMin(m) : ''; };
+  SH.querySelectorAll('.wheel').forEach(w => wheelInit(w, w.dataset.w === 'h' ? Math.floor(start / 60) % 24 : start % 60, sum));
+  sum();
+}
+const wheelVal = w => { const n = +w.dataset.n, k = Math.round(w.scrollTop / WH); return ((k % n) + n) % n; };   // de la posición real, no del último pintado
+const sleepPicked = () => { const v = id => { const w = SH.querySelector(`.wheel[data-w="${id}"]`); return w ? wheelVal(w) : 0; }; return v('h') * 60 + v('m'); };
+/* rueda tipo iOS: scroll nativo con imán (inercia del sistema) + cilindro 3D pintado en cada frame.
+   Los valores se repiten REP veces para que gire sin fin; al pararse se recoloca en la copia central. */
+const WH = 36, REP = 9, STEP = 20, RAD = WH / (2 * Math.sin(STEP * Math.PI / 360));   // fila, copias, grados por fila, radio
+function wheelInit(w, val, onChange) {
+  const n = +w.dataset.n, pad = '<div class="w-pad"></div>'.repeat(2);
+  let cells = '';
+  for (let r = 0; r < REP; r++) for (let i = 0; i < n; i++) cells += `<div class="w-it"><span>${String(i).padStart(2, '0')}</span></div>`;
+  w.innerHTML = pad + cells + pad;
+  const its = [...w.querySelectorAll('.w-it')], faces = its.map(it => it.firstChild);   // se gira el span: la celda sin transformar mantiene exacto el imán
+  const mid = Math.floor(REP / 2) * n;
+  w.scrollTop = (mid + val) * WH; w._val = val;
+  let raf = 0, idle = 0;
+  const paint = () => {
+    raf = 0;
+    const c = w.scrollTop / WH, k = Math.round(c);
+    for (let j = Math.max(0, k - 4); j <= Math.min(its.length - 1, k + 4); j++) {
+      const d = j - c, ang = Math.max(-88, Math.min(88, d * STEP));   // grados sobre el cilindro
+      const f = faces[j];
+      f.style.transform = `perspective(600px) translateY(${(RAD * Math.sin(ang * Math.PI / 180) - d * WH).toFixed(1)}px) rotateX(${-ang}deg)`;
+      f.style.opacity = Math.max(0, Math.cos(ang * Math.PI / 180)) ** 1.3;
+      its[j].classList.toggle('sel', Math.abs(d) < .5);
+    }
+    const v = wheelVal(w);
+    if (v !== w._val) { w._val = v; haptic('tick'); onChange?.(); }
+  };
+  const recentre = () => {   // sin animación: misma cifra en la copia central
+    const k = Math.round(w.scrollTop / WH), want = mid + (((k % n) + n) % n);
+    if (k !== want) { w.scrollTop = want * WH; }
+    paint();
+  };
+  w.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); clearTimeout(idle); idle = setTimeout(recentre, 160); }, { passive: true });
+  w.addEventListener('click', e => {   // tocar una cifra la lleva al centro
+    const it = e.target.closest('.w-it'); if (!it) return;
+    w.scrollTo({ top: its.indexOf(it) * WH, behavior: 'smooth' });
+  });
+  w.addEventListener('wheel', e => {   // ratón: un paso por muesca
+    e.preventDefault();
+    w.scrollTo({ top: (Math.round(w.scrollTop / WH) + Math.sign(e.deltaY)) * WH, behavior: 'smooth' });
+  }, { passive: false });
+  w.tabIndex = 0;
+  w.addEventListener('keydown', e => {
+    const s = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!s) return;
+    e.preventDefault(); w.scrollTo({ top: (Math.round(w.scrollTop / WH) + s) * WH, behavior: 'smooth' });
+  });
+  paint();
 }
 function setBuffering(on) {
   if (P.buffering === on) return; P.buffering = on;
@@ -800,7 +930,7 @@ SH.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (
 SH.addEventListener('submit', e => { e.preventDefault(); SH._onClick?.('submit', e.target, e); });
 gesture(SH, {   // deslizar la hoja hacia abajo la cierra
   axes: ['y'],
-  target: () => SW.classList.contains('alert') || SH.scrollTop > 0 ? null : SH,
+  target: e => SW.classList.contains('alert') || SH.scrollTop > 0 || e.target.closest?.('.wheels') ? null : SH,   // la rueda gira, no cierra
   accept: (a, dx, dy) => dy > 0,
   start: () => SH.classList.add('dragging'),
   move: (t, dx, dy) => { SH.style.transform = `translateY(${Math.max(0, dy)}px)`; },
@@ -848,6 +978,7 @@ function songMenu(s, ctx = {}) {
     artists.map((a, k) => item('artist:' + k, 'artist', 'Ir al artista', `<span class="meta">${esc(a.name)}</span>`)).join('') +
     (ctx.queueIndex != null && ctx.queueIndex !== P.idx ? item('delq', 'x', 'Quitar de la cola') : '') +
     (ctx.playlist && ctx.editable ? item('delpl', 'trash', 'Quitar de esta playlist') : '') +
+    (ctx.list ? item('sel', 'check', 'Seleccionar varias') : '') +
     '</div>' + cancelGroup,
   async a => {
     if (a === 'play') { closeSheet(); (ctx.play || (() => playList([s], 0)))(); }
@@ -860,6 +991,7 @@ function songMenu(s, ctx = {}) {
     else if (a.startsWith('artist:')) { const ar = artists[+a.split(':')[1]]; closeOverlaysThen(() => go(`#/artist/${ar.id}`)); }
     else if (a === 'delq') { closeSheet(); removeFromQueue(ctx.queueIndex); }
     else if (a === 'delpl') { closeSheet(); ctx.onRemove?.(); }
+    else if (a === 'sel') { closeSheet(); startSelect(ctx.list, s.id); }
   });
 }
 
@@ -991,12 +1123,12 @@ async function addToPlaylistSheet(songs) {
   SH._onClick = async a => {
     if (a === 'new') {
       const name = await promptDialog('Nueva playlist', 'Ponle un nombre', '', 'Crear'); if (!name) return;
-      try { await api('/api/playlists', { method: 'POST', body: { name, ids: songs.map(s => s.id) } }); toast(`Creada «${name}»`, 'playlist'); PLAYLISTS = null; plVersion++; } catch (e) { toast(e.message, 'alert'); }
+      try { await api('/api/playlists', { method: 'POST', body: { name, ids: songs.map(s => s.id) } }); toast(`Creada «${name}»`, 'playlist'); if (SEL && !SEL.pick) endSelect(); PLAYLISTS = null; plVersion++; } catch (e) { toast(e.message, 'alert'); }
       return;
     }
     if (a.startsWith('p:')) {
       const p = pls.find(x => x.id === a.slice(2)); closeSheet();
-      try { await api(`/api/playlists/${p.id}/items`, { method: 'POST', body: { ids: songs.map(s => s.id) } }); toast(`Añadida a «${p.name}»`, 'playlist'); p.count += songs.length; } catch (e) { toast(e.message, 'alert'); }
+      try { await api(`/api/playlists/${p.id}/items`, { method: 'POST', body: { ids: songs.map(s => s.id) } }); toast(songs.length === 1 ? `Añadida a «${p.name}»` : `${plural(songs.length, 'canción añadida', 'canciones añadidas')} a «${p.name}»`, 'playlist'); if (SEL && !SEL.pick) endSelect(); p.count += songs.length; } catch (e) { toast(e.message, 'alert'); }
     }
   };
 }
@@ -1056,7 +1188,7 @@ function makePage(hash, tab) {
   STACK_EL.appendChild(el);
   return pg;
 }
-const VIEWS = () => ({ mix: vMix, home: vHome, library: vLibrary, album: vAlbum, artist: vArtist, genre: vGenre, playlist: vPlaylist, search: vSearch, downloads: vDownloads });
+const VIEWS = () => ({ mix: vMix, pick: vPick, home: vHome, library: vLibrary, album: vAlbum, artist: vArtist, genre: vGenre, playlist: vPlaylist, search: vSearch, downloads: vDownloads });
 async function renderPage(pg) {
   const [, sec = 'home', a, b] = pg.hash.split('/');
   pg._actions = {};
@@ -1098,6 +1230,7 @@ function destroyPage(pg) { pg.onHide?.(); pg.el.remove(); }
 
 async function onHash() {
   const h = location.hash || '#/home';
+  if (SEL) endSelect(true);
   if (pendingTab) { const t = pendingTab; pendingTab = null; return showTab(t, h); }
   const st = STACKS[curTab];
   if (st.length > 1 && st[st.length - 2].hash === h) return popTo(st.length - 2);
@@ -1216,10 +1349,10 @@ function songList(songs, opts = {}) {
 }
 function songRow(s, i, o = {}) {
   const sub = o.sub ? o.sub(s) : `${s.artist}${s.album && !o.noAlbum ? ' · ' + s.album : ''}`;
-  return `<div class="row-wrap"><div class="row${o.num ? ' numbered' : ''}" data-i="${i}" data-id="${s.id}">
+  return `<div class="row-wrap"><div class="row${o.num ? ' numbered' : ''}${o._sel?.has(s.id) ? ' sel' : ''}" data-i="${i}" data-id="${s.id}">
     ${o.num ? `<span class="num">${s.track || i + 1}</span>` : thumb(s)}
     <div class="r-text"><div class="r-title">${esc(s.title)}</div><div class="r-sub">${esc(sub)}</div></div>
-    ${s.fav ? `<span class="fav-dot">${I('heartF')}</span>` : '<span class="fav-dot" hidden></span>'}
+    ${s.fav ? `<span class="fav-dot">${I('heartF')}</span>` : '<span class="fav-dot" hidden></span>'}<span class="selck">${I('check')}</span>
     ${o.handle ? `<span class="handle" aria-label="Arrastrar para mover">${I('drag')}</span>` : `<button class="more" data-act="more" aria-label="Más opciones">${I('more')}</button>`}
   </div></div>`;
 }
@@ -1233,7 +1366,8 @@ STACK_EL.addEventListener('click', e => {
   const row = e.target.closest('.row'); if (!row || e.target.closest('.handle')) return;
   const c = rowCtx(row); if (!c) return;
   if (c.list._held && Date.now() - c.list._held < 1500 && !e.target.closest('[data-act="more"]')) { c.list._held = 0; return; }
-  if (e.target.closest('[data-act="more"]')) return songMenu(c.s, c.o.menuCtx ? c.o.menuCtx(c.i) : {});
+  if (SEL && c.list === SEL.list) { toggleSel(c.s.id); return; }   // modo selección: tocar marca/desmarca
+  if (e.target.closest('[data-act="more"]')) return songMenu(c.s, Object.assign({ list: c.list }, c.o.menuCtx ? c.o.menuCtx(c.i) : {}));
   haptic();
   if (c.o.onPlay) c.o.onPlay(c.i); else playList(c.list._songs, c.i);
 });
@@ -1243,7 +1377,8 @@ STACK_EL.addEventListener('contextmenu', e => {
   const row = e.target.closest('.row'); const c = row && rowCtx(row); if (!c) return;
   if (c.o.holdSort) { e.preventDefault(); return; }   // en playlists propias, mantener pulsado = reordenar (el menú, en «⋯»)
   e.preventDefault(); row.classList.add('held'); setTimeout(() => row.classList.remove('held'), 400);
-  songMenu(c.s, Object.assign({ play: () => (c.o.onPlay ? c.o.onPlay(c.i) : playList(c.list._songs, c.i)) }, c.o.menuCtx ? c.o.menuCtx(c.i) : {}));
+  if (SEL && c.list === SEL.list) { toggleSel(c.s.id); return; }
+  songMenu(c.s, Object.assign({ list: c.list, play: () => (c.o.onPlay ? c.o.onPlay(c.i) : playList(c.list._songs, c.i)) }, c.o.menuCtx ? c.o.menuCtx(c.i) : {}));
 });
 function swipeActs(row) {
   const wrap = row.parentElement;
@@ -1266,7 +1401,7 @@ function swipeReset(row) {
 }
 gesture(STACK_EL, {
   axes: ['x'],
-  target: e => { const r = e.target.closest('.row'); const c = r && rowCtx(r); return c && !c.o.handle && !e.target.closest('.handle') ? r : null; },
+  target: e => { const r = e.target.closest('.row'); const c = r && rowCtx(r); return c && !SEL && !c.o.handle && !e.target.closest('.handle') ? r : null; },
   move: (row, dx) => swipeMove(row, dx),
   end: (row, dx) => {
     const c = rowCtx(row), armed = Math.abs(dx) > Math.min(110, row.offsetWidth * .3);
@@ -1538,6 +1673,38 @@ async function vMix(i, _b, view) {
   });
 }
 
+/* ---------------------------------------------------------------- añadir varias canciones a una playlist */
+async function vPick(pid, _b, view) {
+  const pls = PLAYLISTS || await loadPlaylists();
+  const meta = pls.find(p => p.id === pid) || { id: pid, name: 'Playlist' };
+  setHeader(view, 'Añadir canciones');
+  view.innerHTML = '<div class="spinner" style="margin-top:20vh"></div>';
+  let have = new Set();
+  try { have = new Set((await api(`/api/playlists/${pid}`)).items.map(x => x.id)); } catch { /* sin la lista actual: se ofrecen todas */ }
+  const pool = L.songs.filter(s => !have.has(s.id) && (LOCALONLY || !s.local)).sort((a, b) => a.title.localeCompare(b.title, 'es'));
+  const opts = { _sel: new Set() };
+  view.innerHTML = lt('Añadir canciones', `a «${esc(meta.name)}»${have.size ? ' · las que ya están no aparecen' : ''}`) +
+    `<label class="searchfield">${I('search')}<input id="pk-q" type="search" placeholder="Buscar en tu biblioteca" autocomplete="off" enterkeyhint="search"></label><div id="pk-list"></div>`;
+  const add = async songs => {
+    if (!songs.length) return;
+    const b = SELBAR.querySelector('[data-s="pick"]'); if (b) { b.disabled = true; b.querySelector('span').textContent = 'Añadiendo…'; }
+    try {
+      await api(`/api/playlists/${pid}/items`, { method: 'POST', body: { ids: songs.map(s => s.id) } });
+      PLAYLISTS = null; plVersion++;
+      toast(`${plural(songs.length, 'canción añadida', 'canciones añadidas')} a «${meta.name}»`, 'playlist', 2600);
+      history.back();
+    } catch (e) { toast(e.message, 'alert'); paintSel(); }
+  };
+  const draw = q => {
+    const nq = norm(q || ''), list = nq ? pool.filter(s => s._q.includes(nq)) : pool;
+    $('#pk-list', view).innerHTML = list.length ? songList(list, Object.assign(opts, { onPlay: () => {} })) : `<div class="empty">${I('search')}<b>Sin resultados</b></div>`;
+    requestAnimationFrame(() => { const el = $('#pk-list .list', view); if (el) startSelect(el, null, { pick: add }); });
+  };
+  draw('');
+  let t = 0;
+  $('#pk-q', view).addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => draw(e.target.value), 180); });
+}
+
 async function vPlaylists(view) {
   setHeader(view, 'Playlists');
   view.innerHTML = lt('Playlists') + '<div class="spinner"></div>';
@@ -1561,12 +1728,20 @@ async function vPlaylist(id, _b, view) {
   const d = await api(`/api/playlists/${id}`);
   let items = d.items.map(it => { const s = L.byId.get(it.id); return s ? Object.assign(Object.create(s), { entryId: it.entryId }) : it; });
   let editing = false;
+  const ver = plVersion; view._page.onShow = () => { if (plVersion !== ver) rerender(view); };   // al volver de «Añadir canciones»
+  const removeMany = async ids => {   // «Quitar» desde la selección múltiple
+    const gone = items.filter(s => ids.has(s.id));
+    items = items.filter(s => !ids.has(s.id)); render();
+    try { await api(`/api/playlists/${id}/items`, { method: 'DELETE', body: { entryIds: gone.map(s => s.entryId) } }); meta.count = items.length; plVersion++; toast(gone.length === 1 ? 'Quitada de la playlist' : `${plural(gone.length, 'canción quitada', 'canciones quitadas')}`, 'trash'); }
+    catch (e) { toast(e.message, 'alert'); rerender(view); }
+  };
   const render = () => {
     const mos = items.filter(s => s.img).slice(0, 4);
     const art = meta.img ? `<img src="${img(id, 600)}" alt="">` : mos.length >= 4 ? `<div class="mosaic">${mos.map(s => `<img src="${img(s.id, 300)}" alt="">`).join('')}</div>` : mos.length ? `<img src="${img(mos[0].id, 600)}" alt="">` : `<div class="ph" style="width:100%;height:100%">${I('playlist')}</div>`;
     view.innerHTML = `<div class="hero"><div class="h-art">${art}</div><div><h2>${esc(meta.name)}</h2><div class="h-sub">${plural(items.length, 'canción', 'canciones')}${items.length ? ' · ' + fmtLong(durOf(items)) : ''}</div></div></div>
       ${editing ? `<div class="pills" style="grid-template-columns:1fr"><button class="pill solid" data-a="edit">${I('check')}Hecho</button></div><div class="footnote" style="padding-top:0">Arrastra ≡ para cambiar el orden</div>`
-        : items.length ? pills() + (d.editable && items.length > 1 ? '<div class="footnote" style="padding-top:0">Mantén pulsada una canción para moverla</div>' : '') : `<div class="empty">${I('playlist')}<b>Playlist vacía</b>Mantén pulsada una canción y elige «Añadir a una playlist»</div>`}
+        : items.length ? pills() + (d.editable ? `<button class="addsongs" data-a="addsongs">${I('plus')}Añadir canciones</button>` : '') + (d.editable && items.length > 1 ? '<div class="footnote" style="padding-top:0">Mantén pulsada una canción para moverla</div>' : '')
+        : `<div class="empty">${I('playlist')}<b>Playlist vacía</b>${d.editable ? `<br><button class="btn solid" data-a="addsongs">${I('plus')}Añadir canciones</button>` : ''}</div>`}
       ${songList(items, {
         handle: editing, sortable: editing, holdSort: d.editable && !editing && items.length > 1,
         onMove: async (f, t) => {
@@ -1581,6 +1756,7 @@ async function vPlaylist(id, _b, view) {
         },
         onPlay: i => playList(items, i),
         menuCtx: i => ({ playlist: id, editable: d.editable, onRemove: () => removeAt(i) }),
+        onRemoveMany: d.editable ? removeMany : null,
       })}`;
     markNowPlaying();
   };
@@ -1592,11 +1768,14 @@ async function vPlaylist(id, _b, view) {
   render();
   wireActions(view, {
     play: () => playList(items, 0), shuffle: () => playList(items, 0, { shuffle: true }),
+    addsongs: () => go(`#/pick/${id}`),
     edit: () => { editing = !editing; render(); },
     more: () => openSheet(`<div class="sgroup"><div class="s-title">${esc(meta.name)}</div>` + (items.length ? item('queue', 'playLast', 'Reproducir al final') : '') +
-      (d.editable ? (items.length > 1 ? item('order', 'sort', 'Ordenar canciones') : '') + item('rename', 'edit', 'Cambiar nombre') + item('del', 'trash', 'Eliminar playlist') : '') + '</div>' + cancelGroup, async a => {
+      (d.editable ? item('addsongs', 'plus', 'Añadir canciones') + (items.length ? item('select', 'check', 'Seleccionar canciones') : '') + (items.length > 1 ? item('order', 'sort', 'Ordenar canciones') : '') + item('rename', 'edit', 'Cambiar nombre') + item('del', 'trash', 'Eliminar playlist') : '') + '</div>' + cancelGroup, async a => {
       if (a === 'queue') { closeSheet(); addToQueue(items); }
       if (a === 'order') { closeSheet(); editing = true; render(); }
+      if (a === 'addsongs') closeOverlaysThen(() => go(`#/pick/${id}`));
+      if (a === 'select') { closeSheet(); startSelect($('.list', view)); }
       if (a === 'rename') {
         const name = await promptDialog('Cambiar nombre', '', meta.name); if (!name || name === meta.name) return;
         try { await api(`/api/playlists/${id}`, { method: 'PATCH', body: { name } }); meta.name = name; setHeader(view, name, { right: moreBtn }); render(); toast('Nombre cambiado'); } catch (e) { toast(e.message, 'alert'); }
