@@ -352,9 +352,14 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .pl-inner { position: relative; height: 100%; display: flex; flex-direction: column; max-width: 520px; margin: 0 auto; padding: calc(var(--sat) + 8px) 26px calc(var(--sab) + 16px); }
 .grabber { width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .45); margin: 0 auto 10px; flex: none; }
 /* fila de arriba: botón para minimizar (izquierda) y el asa (centro) */
-.pl-top { position: relative; height: 34px; flex: none; margin-bottom: 2px; }
-.pl-top .grabber { position: absolute; left: 50%; top: 4px; margin: 0; transform: translateX(-50%); }
-.pl-min { position: absolute; left: -12px; top: -6px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: rgba(255, 255, 255, .9); transition: background .15s, transform .15s; }
+.pl-top { position: relative; height: 15px; flex: none; }   /* móvil: solo el asa, como siempre */
+.pl-top .grabber { position: absolute; left: 50%; top: 0; margin: 0; transform: translateX(-50%); }
+.pl-min { display: none; }
+/* web en el ordenador (ratón): botón para minimizar arriba a la izquierda */
+html.has-min .pl-top { height: 34px; margin-bottom: 2px; }
+html.has-min .pl-top .grabber { top: 4px; }
+html.has-min .pl-min { display: grid; }
+.pl-min { position: absolute; left: -12px; top: -6px; width: 44px; height: 44px; border-radius: 50%; place-items: center; color: rgba(255, 255, 255, .9); transition: background .15s, transform .15s; }
 .pl-min:active { background: rgba(255, 255, 255, .14); transform: scale(.92); }
 .pl-min svg { width: 30px; height: 30px; stroke-width: 2.2; }
 .pl-stage { position: relative; flex: 1; min-height: 0; container-type: size; }

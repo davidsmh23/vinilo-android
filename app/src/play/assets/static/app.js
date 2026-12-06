@@ -2082,6 +2082,8 @@ function wire() {
   $('#pl-more').addEventListener('click', () => P.cur() && songMenu(P.cur(), { queueIndex: P.idx }));
   $('#pl-artist').addEventListener('click', () => { const s = P.cur(); const ar = s && L.artistByName.get((s.artists[0] || '').toLowerCase()); if (ar) closeOverlaysThen(() => go(`#/artist/${ar.id}`)); });
   $('.grabber').addEventListener('click', closePlayer);
+  // el botón de minimizar solo en la web con ratón (en el móvil se baja deslizando o con el asa)
+  if (!NATIVE && matchMedia('(hover: hover) and (pointer: fine)').matches) document.documentElement.classList.add('has-min');
   $('#pl-min').innerHTML = I('chevD');
   $('#pl-min').addEventListener('click', () => { haptic(); closePlayer(); });
 
