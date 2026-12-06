@@ -351,10 +351,16 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .pl-bg i { position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, .1), rgba(0, 0, 0, .45)); }
 .pl-inner { position: relative; height: 100%; display: flex; flex-direction: column; max-width: 520px; margin: 0 auto; padding: calc(var(--sat) + 8px) 26px calc(var(--sab) + 16px); }
 .grabber { width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .45); margin: 0 auto 10px; flex: none; }
-.pl-stage { position: relative; flex: 1; min-height: 0; }
+/* fila de arriba: botón para minimizar (izquierda) y el asa (centro) */
+.pl-top { position: relative; height: 34px; flex: none; margin-bottom: 2px; }
+.pl-top .grabber { position: absolute; left: 50%; top: 4px; margin: 0; transform: translateX(-50%); }
+.pl-min { position: absolute; left: -12px; top: -6px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: rgba(255, 255, 255, .9); transition: background .15s, transform .15s; }
+.pl-min:active { background: rgba(255, 255, 255, .14); transform: scale(.92); }
+.pl-min svg { width: 30px; height: 30px; stroke-width: 2.2; }
+.pl-stage { position: relative; flex: 1; min-height: 0; container-type: size; }
 
 .carousel { position: absolute; inset: 0; transition: opacity .3s ease .25s, transform .6s cubic-bezier(.22, .9, .3, 1); touch-action: none; overflow: visible; will-change: transform, opacity; }
-.slide { will-change: transform; --w: min(100%, 52vh); position: absolute; left: 50%; top: 50%; width: var(--w); aspect-ratio: 1; transform: translate(calc(-50% + var(--k) * (100% + 32px) + var(--dx, 0px)), -50%); }
+.slide { will-change: transform; --w: min(100cqw, 100cqh, 52vh); position: absolute; left: 50%; top: 50%; width: var(--w); aspect-ratio: 1; transform: translate(calc(-50% + var(--k) * (100% + 32px) + var(--dx, 0px)), -50%); }
 .slide[data-k="-1"] { --k: -1; } .slide[data-k="0"] { --k: 0; } .slide[data-k="1"] { --k: 1; }
 .slide img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; background: rgba(255, 255, 255, .12); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); transition: transform .55s var(--spring); will-change: transform; backface-visibility: hidden; }
 .slide img[src=""] { visibility: hidden; }
@@ -685,3 +691,9 @@ body.connecting #app, body.connecting .dock { display: none; }
 .w-it.sel { color: var(--label); font-weight: 400; }
 .wheel-sep { position: relative; font-size: 24px; font-weight: 400; color: var(--label); top: -2px; pointer-events: none; }
 .wheel:focus-visible + .wheel-sep, .wheel:focus-visible { outline: none; }
+
+/* pantallas anchas (web en el ordenador, tablets): las portadas de la canción anterior y la siguiente quedaban
+   a la vista a los lados; solo se muestra la actual (en el móvil quedan fuera de la pantalla y entran al deslizar) */
+@media (min-width: 640px) {
+  .slide:not([data-k="0"]) { visibility: hidden; }
+}

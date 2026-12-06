@@ -51,6 +51,7 @@ const I = (() => {   // iconos (trazo, 24×24), cercanos a SF Symbols
     more: `<circle ${f} cx="5.5" cy="12" r="1.8"/><circle ${f} cx="12" cy="12" r="1.8"/><circle ${f} cx="18.5" cy="12" r="1.8"/>`,
     chevL: '<path d="m14.5 5-7 7 7 7"/>',
     chevR: '<path d="m9.5 5 7 7-7 7"/>',
+    chevD: '<path d="m5 9.5 7 7 7-7"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     trash: '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
     edit: '<path d="M4 20h4.2L19.4 8.8a2 2 0 0 0 0-2.8l-1.4-1.4a2 2 0 0 0-2.8 0L4 15.8z"/>',
@@ -2081,6 +2082,8 @@ function wire() {
   $('#pl-more').addEventListener('click', () => P.cur() && songMenu(P.cur(), { queueIndex: P.idx }));
   $('#pl-artist').addEventListener('click', () => { const s = P.cur(); const ar = s && L.artistByName.get((s.artists[0] || '').toLowerCase()); if (ar) closeOverlaysThen(() => go(`#/artist/${ar.id}`)); });
   $('.grabber').addEventListener('click', closePlayer);
+  $('#pl-min').innerHTML = I('chevD');
+  $('#pl-min').addEventListener('click', () => { haptic(); closePlayer(); });
 
   if (!NATIVE && 'mediaSession' in navigator) {
     const ms = navigator.mediaSession;
