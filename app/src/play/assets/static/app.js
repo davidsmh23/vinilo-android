@@ -682,6 +682,10 @@ function setMode(m) {
     const cx = r.left + r.width / 2 - st.left, cy = r.top + r.height / 2 - st.top, k = pr.width / r.width;
     CAR.style.transformOrigin = `${cx}px ${cy}px`;
     CAR.style.setProperty('--fly', `translate3d(${pr.left + pr.width / 2 - st.left - cx}px, ${pr.top + pr.height / 2 - st.top - cy}px, 0) scale(${k})`);
+    // las esquinas también: al encogerse, el redondeo de 12 px se quedaría en ~2 px; se ajusta para aterrizar con
+    // el mismo que la miniatura (8 px) y que el relevo entre las dos no se note
+    const pk = parseFloat(getComputedStyle(pc).borderRadius) || 8, ik = r.width / im.offsetWidth;   // ik: 0,8 en pausa
+    CAR.style.setProperty('--flyr', `${pk / k / ik}px`);
   }
   STAGE.dataset.mode = m;
   $('#pl-lyrics').classList.toggle('on', m === 'lyrics');
