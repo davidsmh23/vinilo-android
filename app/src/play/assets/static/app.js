@@ -769,16 +769,16 @@ gesture(MINI, {
   axes: ['x', 'y'],
   target: e => e.target.closest('.mini-btn') ? null : MINI,
   move: (t, dx, dy, axis) => {
-    const txt = $('.mini-text', MINI);
+    const txt = $('.mini-text .mt-in', MINI);
     if (axis === 'x') { txt.style.transition = 'none'; txt.style.transform = `translateX(${dx}px)`; txt.style.opacity = 1 - Math.min(Math.abs(dx) / 160, .7); }
     else MINI.style.transform = `translateY(${Math.min(0, dy) * .4}px)`;
   },
   end: (t, dx, dy, vx, vy, axis) => {
-    const txt = $('.mini-text', MINI); txt.style.transition = ''; txt.style.transform = ''; txt.style.opacity = ''; MINI.style.transform = '';
+    const txt = $('.mini-text .mt-in', MINI); txt.style.transition = ''; txt.style.transform = ''; txt.style.opacity = ''; MINI.style.transform = '';
     if (axis === 'y' && (dy < -30 || vy < -.35)) return openPlayer();
     if (axis === 'x' && Math.abs(dx) > 60) { haptic(); if (dx < 0) next(); else prev(); }
   },
-  cancel: () => { const txt = $('.mini-text', MINI); txt.style.transform = ''; txt.style.opacity = ''; MINI.style.transform = ''; },
+  cancel: () => { const txt = $('.mini-text .mt-in', MINI); txt.style.transform = ''; txt.style.opacity = ''; MINI.style.transform = ''; },
 });
 MINI.addEventListener('click', e => { if (!e.target.closest('.mini-btn')) openPlayer(); });
 

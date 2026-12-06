@@ -193,6 +193,8 @@ body.has-mini .page { padding-bottom: calc(var(--tab-h) + 66px + var(--sabx) + 4
 .mini-art { width: 44px; height: 44px; border-radius: 22px; overflow: hidden; background: var(--fill); flex: none; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); transition: transform var(--dk); }
 .mini-art img { width: 100%; height: 100%; object-fit: cover; }
 .mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; translate: 0 0; clip-path: inset(0 0 0 0); transition: translate var(--dk), clip-path var(--dk), transform .3s var(--ease), opacity .3s; }
+/* al deslizar a los lados se mueve .mt-in; .mini-text se queda quieto y lo recorta (no se sale de la cápsula) */
+.mini-text .mt-in { display: flex; flex-direction: column; min-width: 0; transition: transform .3s var(--ease), opacity .3s; }
 .mini-text b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-text small { font-size: 13px; color: var(--label2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: transform .15s, background .15s, translate var(--dk), scale var(--dk), opacity .25s; }
